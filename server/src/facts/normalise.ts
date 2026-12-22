@@ -19,8 +19,10 @@ export function normalise(type: ValueType, value: string): string | null {
       return amount && String(amount.amount);
     }
     case 'percent': {
-      const match = /^\s*(-?\d+(?:[.,]\d+)?)\s*(?:%|per ?cent)/i.exec(value);
-      return match?.[1] ? `${Number(match[1].replace(',', '.'))}%` : null;
+      const found = [...value.matchAll(/(?<![\d.,])(-?\d+(?:[.,]\d+)?)\s*(?:%|per ?cent)/gi)];
+      const rates = new Set(found.map((match) => Number(match[1]?.replace(',', '.'))));
+      // "2% above base, now 5%" states two rates, and picking one would be a guess.
+      return rates.size === 1 ? `${[...rates][0]}%` : null;
     }
     case 'date':
       return parseDate(value)?.iso ?? null;
@@ -76,21 +78,33 @@ function normaliseAddress(value: string): string {
 const SCALE: Record<string, number> = {
   k: 1e3,
   thousand: 1e3,
+  lakh: 1e5,
+  lakhs: 1e5,
   m: 1e6,
   mn: 1e6,
   million: 1e6,
-  bn: 1e9,
+  cr: 1e7,
+  crore: 1e7,
+  crores: 1e7,
   b: 1e9,
+  bn: 1e9,
   billion: 1e9,
+  trillion: 1e12,
 };
+const SCALE_WORDS = Object.keys(SCALE)
+  .sort((a, b) => b.length - a.length)
+  .join('|');
+/** A scale word straight after a figure, which changes what the figure means. */
+export const LEADING_SCALE = new RegExp(`^\\s*(?:${SCALE_WORDS})\\b`, 'i');
 
 const CURRENCIES: [RegExp, string][] = [
-  [/€|\bEUR\b/i, 'EUR'],
-  [/£|\bGBP\b/i, 'GBP'],
-  [/₹|\bINR\b|\bRs\b/i, 'INR'],
-  [/\bAED\b/i, 'AED'],
-  [/\$|\bUSD\b/i, 'USD'],
+  [/€|\bEUR(?![a-z])/i, 'EUR'],
+  [/£|\bGBP(?![a-z])/i, 'GBP'],
+  [/₹|\bINR(?![a-z])|\bRs(?![a-z])/i, 'INR'],
+  [/\bAED(?![a-z])/i, 'AED'],
+  [/\$|\bUSD(?![a-z])/i, 'USD'],
 ];
+const CURRENCY_BEFORE = /(?:\b(?:EUR|GBP|INR|AED|USD|Rs\.?)|US\$|[€£₹$])\s*$/i;
 
 interface Amount {
   amount: number;
@@ -98,20 +112,52 @@ interface Amount {
   tolerance: number;
 }
 
+const FIGURE = new RegExp(
+  `(${[
+    // 1.250.000 and 1.250.000,00 and 1.250,00
+    String.raw`\d{1,3}(?:\.\d{3}){2,}(?:,\d+)?`,
+    String.raw`\d{1,3}(?:\.\d{3})+,\d{1,2}(?!\d)`,
+    // 1,250,000.00 and 12,34,567 and 1 250 000
+    String.raw`\d{1,3}(?:[, ]\d{2,3})*[, ]\d{3}(?:\.\d+)?(?![\d])`,
+    // 1250,50
+    String.raw`\d+,\d{1,2}(?!\d)`,
+    String.raw`\d+(?:\.\d+)?`,
+  ].join('|')})\\s*(${SCALE_WORDS})?\\b`,
+  'i',
+);
+
+function readDigits(text: string): string {
+  const continental = /\.\d{3}[.,]/.test(text) || /^\d+,\d{1,2}$/.test(text);
+  return continental ? text.replace(/\./g, '').replace(',', '.') : text.replace(/[, ]/g, '');
+}
+
+/**
+ * A minus sign touches its figure; "Revenue - EUR 5" is a dash. Brackets mean a
+ * loss, except in "five million euros (EUR 5,000,000)", where they repeat it.
+ */
+export function isNegative(before: string): boolean {
+  const text = before.replace(CURRENCY_BEFORE, '');
+  if (/(?:^|[\s:(|])[-−]$/.test(text)) return true;
+  return (
+    /\(\s*$/.test(text) &&
+    !/\b(?:euros?|pounds?|dollars?|rupees|dirhams|sterling|hundred|thousand|lakhs?|million|crores?|billion)\s*\(\s*$/i.test(
+      text,
+    )
+  );
+}
+
 export function parseAmount(value: string): Amount | null {
-  const match =
-    /(\d{1,3}(?:[, ]\d{2,3})+(?:\.\d+)?|\d+(?:\.\d+)?)\s*(thousand|million|billion|mn|bn|[kmb])?\b/i.exec(
-      value,
-    );
+  const match = FIGURE.exec(value);
   if (!match?.[1]) return null;
-  const digits = match[1].replace(/[, ]/g, '');
+  const before = value.slice(0, match.index);
+  // "PO-7790" is a reference with digits in it, not an amount.
+  if (/\p{L}[-/]?$/u.test(before.replace(CURRENCY_BEFORE, ''))) return null;
+  const digits = readDigits(match[1]);
   const scale = SCALE[match[2]?.toLowerCase() ?? ''] ?? 1;
   const decimals = digits.split('.')[1]?.length ?? 0;
-  const before = value.slice(0, match.index);
-  const negative = /[-−(]\s*[^\d]*$/.test(before);
   const magnitude = Number((Number(digits) * scale).toPrecision(15));
   return {
-    amount: negative ? -magnitude : magnitude,
+    amount: isNegative(before) ? -magnitude : magnitude,
     tolerance: scale > 1 ? (scale * 10 ** -decimals) / 2 : 0,
   };
 }
@@ -130,7 +176,7 @@ export function parseDate(value: string): { iso: string; ambiguous: boolean } | 
   let match = /\b(\d{4})-(\d{1,2})-(\d{1,2})\b/.exec(text);
   if (match) return calendarDate(match[1], match[2], match[3]);
 
-  match = /\b(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?([a-z]{3,9})\.?,?\s+(\d{4})\b/i.exec(text);
+  match = /\b(\d{1,2})(?:st|nd|rd|th)?[\s-]+(?:of\s+)?([a-z]{3,9})\.?,?[\s-]+(\d{4})\b/i.exec(text);
   if (match) return calendarDate(match[3], monthNumber(match[2]), match[1]);
 
   match = /\b([a-z]{3,9})\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})\b/i.exec(text);
@@ -153,6 +199,17 @@ function calendarDate(year = '', month = '', day = '', ambiguous = false) {
   // Rejects 31 February, which Date would otherwise roll into March.
   const real = !Number.isNaN(parsed.getTime()) && parsed.toISOString().startsWith(iso);
   return real ? { iso, ambiguous } : null;
+}
+
+/** Values that belong to a year. A licence number or an address does not. */
+export const hasPeriod = (type: ValueType): boolean =>
+  type === 'money' || type === 'number' || type === 'percent';
+
+/** The currency a document uses, when it only ever names one. */
+export function onlyCurrency(lines: string[]): string | null {
+  const text = lines.join('\n');
+  const named = CURRENCIES.filter(([pattern]) => pattern.test(text));
+  return named.length === 1 ? (named[0]?.[1] ?? null) : null;
 }
 
 export function normalisePeriod(period: string | null): string | null {

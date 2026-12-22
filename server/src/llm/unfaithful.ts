@@ -32,10 +32,14 @@ const changeDigit = (text: string) =>
  */
 export function makeUnfaithful(provider: AnalysisProvider): AnalysisProvider {
   let turn = 0;
-  const rewrite = (reply: Reply, change: (json: unknown) => unknown): Reply => ({
-    ...reply,
-    text: JSON.stringify(change(JSON.parse(reply.text))),
-  });
+  const rewrite = (reply: Reply, change: (json: unknown) => unknown): Reply => {
+    try {
+      return { ...reply, text: JSON.stringify(change(JSON.parse(reply.text))) };
+    } catch {
+      // Not a usable reply. The pipeline has its own way of reporting that.
+      return reply;
+    }
+  };
   return {
     ...provider,
     plan: (input, signal) => provider.plan(input, signal),

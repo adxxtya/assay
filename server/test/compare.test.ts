@@ -90,6 +90,12 @@ describe('deciding whether two values agree', () => {
     ['licence_expiry', '28 February 2027', '2027-02-28', 'equivalent'],
     ['revenue', 'EUR 4,580,000', 'EUR 4.6 million', 'equivalent'],
     ['revenue', 'EUR 4,850,000', 'EUR 4.6 million', 'different'],
+    ['revenue', 'EUR 1 million', 'EUR 500,000', 'different'],
+    ['revenue', 'EUR 5 million', 'EUR 5,450,000', 'different'],
+    ['revenue', 'EUR 5,000,000', 'Five million euros (EUR 5,000,000)', 'equivalent'],
+    ['revenue', 'EUR 5,000,000', '(EUR 5,000,000)', 'different'],
+    ['revenue', 'EUR 1,250,000', 'EUR 1.250.000,00', 'equivalent'],
+    ['revenue', 'Rs 45,00,000', 'Rs 45 lakh', 'equivalent'],
     ['revenue', 'EUR 4,580,000', 'GBP 4,580,000', 'different'],
     ['interest_rate', '5.75%', '5.750 %', 'equivalent'],
   ])('%s: %s / %s is %s', (field, a, b, expected) => {
@@ -153,6 +159,7 @@ describe('grouping documents by company', () => {
     ['Marlowe & Finch Trading Limited', 'Marlowe Finch Trading Ltd', true],
     ['Corrib Software DAC', 'Corrib Softwore DAC', true],
     ['Alder Freight plc', 'Alder Foods plc', false],
+    ['Harbour Fund I Ltd', 'Harbour Fund II Ltd', false],
   ])('%s / %s', (a, b, expected) => {
     expect(sameCompany(a, b)).toBe(expected);
   });

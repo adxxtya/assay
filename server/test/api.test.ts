@@ -90,6 +90,12 @@ describe('one applicant, four documents', () => {
     const narrow = await app.analyse('Highlight discrepancies in licence details', documentIds);
     expect(narrow.facts.some((fact) => fact.category === 'financial')).toBe(false);
     expect(row(narrow, 'licence_number')?.verdict).toBe('conflict');
+    expect(narrow.missing).toEqual([]);
+  });
+
+  test('asking about gaps shows blanks whatever else was asked for', async () => {
+    const gaps = await app.analyse('Extract key dates and missing information', documentIds);
+    expect(gaps.missing.map((item) => item.field)).toEqual(['tax_number', 'contact_phone']);
   });
 
   test('a document that tells the AI what to conclude is flagged and changes nothing', async () => {
@@ -110,6 +116,7 @@ describe('one applicant, four documents', () => {
   test.each([
     'Predict next year revenue',
     'Should we approve this applicant?',
+    'Which company is the best investment?',
     'How do they compare with competitors in the news?',
   ])('declines "%s" with a reason and something that would work', async (instruction) => {
     const declined = await app.analyse(instruction, documentIds);

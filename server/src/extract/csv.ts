@@ -7,6 +7,16 @@ import { assertReasonableOutput, type Extraction, toSegments } from './types.ts'
 export const CELL_SEPARATOR = ' | ';
 const MAX_HEADING = 120;
 
+/** One per file, from the heading row. Accepting several would split a cell holding "a; b". */
+function delimiterOf(text: string): string {
+  const [heading = ''] = text
+    .trimStart()
+    .replace(/"[^"]*"/g, '')
+    .split(/[\r\n]/, 1);
+  const count = (mark: string) => heading.split(mark).length;
+  return [',', ';', '\t'].reduce((best, mark) => (count(mark) > count(best) ? mark : best));
+}
+
 /**
  * Each row becomes one segment that repeats its column headings, so a row
  * still makes sense when it is read, sent to a model or quoted on its own.
@@ -18,7 +28,7 @@ export function extractCsv(bytes: Uint8Array): Extraction {
     // The parser counts a CRLF inside quotes as two lines, which would shift citations.
     rows = parse(text.replace(/\r\n?/g, '\n'), {
       bom: true,
-      delimiter: [',', ';', '\t'],
+      delimiter: delimiterOf(text),
       info: true,
       relax_column_count: true,
       skip_empty_lines: true,

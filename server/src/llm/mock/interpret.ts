@@ -19,7 +19,7 @@ export function interpretationFor(input: InterpretInput): InterpretationReply {
   ];
   const rank: Record<Severity, number> = { high: 0, medium: 1, low: 2, info: 3 };
   return {
-    summary: summary.length > 0 ? summary : summariseSingles(input.facts),
+    summary: summary.length > 0 ? summary : summariseSingles(input),
     findings: [...findings, ...observations].sort((a, b) => rank[a.severity] - rank[b.severity]),
   };
 }
@@ -42,17 +42,22 @@ function discrepancy(
     const tags = [...new Set(group.map(tagOf))];
     return `${tags.length > 1 ? 'Documents' : 'Document'} ${listOf(tags)} ${tags.length > 1 ? 'say' : 'says'} “${group[0]?.value}”`;
   });
+  // Every value is in the table. Past a few, listing them again hides the point.
+  const stand =
+    sides.length > MOST_SIDES
+      ? `The documents give ${sides.length} different values`
+      : sides.join('. ');
   const what = `${row.label}${row.period ? ` for ${row.period}` : ''}`;
   return {
     kind: 'discrepancy',
     severity: severityOf(row, stated),
     title: `${what} does not agree`,
-    explanation: `${sides.join('. ')}. ${row.note ?? ''} ${WHY[row.field] ?? ''}`
-      .replace(/\s+/g, ' ')
-      .trim(),
+    explanation: `${stand}. ${row.note ?? ''} ${WHY[row.field] ?? ''}`.replace(/\s+/g, ' ').trim(),
     factIds: idsOf(row),
   };
 }
+
+const MOST_SIDES = 4;
 
 const WHY: Record<string, string> = {
   licence_number: 'A licence that cannot be matched to the applicant cannot be relied on.',
@@ -108,12 +113,15 @@ function summariseObligations(obligations: Fact[]): SummaryItem[] {
   ];
 }
 
-function summariseSingles(facts: Fact[]): SummaryItem[] {
+function summariseSingles({ facts, documents }: InterpretInput): SummaryItem[] {
   if (facts.length === 0) return [];
   const labels = [...new Set(facts.map((fact) => fact.label.toLowerCase()))].slice(0, 6);
   return [
     {
-      text: `Nothing here is stated by more than one document. The documents give ${listOf(labels)}.`,
+      text:
+        documents.length === 1
+          ? `Only one document was analysed, so there is nothing to compare it with. It gives ${listOf(labels)}.`
+          : `Nothing here is stated by more than one document. The documents give ${listOf(labels)}.`,
       factIds: facts.slice(0, 12).map((fact) => fact.id),
     },
   ];
@@ -121,7 +129,7 @@ function summariseSingles(facts: Fact[]): SummaryItem[] {
 
 interface Company {
   name: string;
-  figures: Map<string, { amount: number; id: string; value: string }>;
+  figures: Map<string, { amount: number; currency: string; id: string; value: string }>;
 }
 
 function acrossCompanies(input: InterpretInput, facts: Map<string, Fact>): RawFinding[] {
@@ -141,7 +149,17 @@ function acrossCompanies(input: InterpretInput, facts: Map<string, Fact>): RawFi
       const fact = facts.get(idsOf(row)[0] ?? '');
       const amount = fact ? parseMoney(fact.value)?.amount : undefined;
       return fact && amount !== undefined
-        ? [[row.field, { amount, id: fact.id, value: fact.value }] as const]
+        ? [
+            [
+              row.field,
+              {
+                amount,
+                currency: fact.normalized.split(' ')[0] ?? '?',
+                id: fact.id,
+                value: fact.value,
+              },
+            ] as const,
+          ]
         : [];
     });
     return { name: subject.name, figures: new Map(figures) };
@@ -177,7 +195,8 @@ function largest(companies: Company[], field: string, label: string, when: strin
       return figure ? [{ name: company.name, ...figure }] : [];
     })
     .sort((a, b) => b.amount - a.amount);
-  if (ranked.length < 2) return [];
+  // Ranking rupees against euros would need an exchange rate no document gives.
+  if (ranked.length < 2 || new Set(ranked.map((entry) => entry.currency)).size > 1) return [];
   return [
     {
       kind: 'observation',

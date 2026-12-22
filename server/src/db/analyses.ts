@@ -17,7 +17,7 @@ import { compare } from '../facts/compare.ts';
 import { findMissing } from '../facts/missing.ts';
 import { inScope } from '../facts/scope.ts';
 import type { Database } from './database.ts';
-import { type DocumentStore, tagFor } from './documents.ts';
+import type { DocumentStore } from './documents.ts';
 
 /** What is stored. Comparisons and gaps are absent because they are derived. */
 export interface AnalysisRecord
@@ -89,12 +89,12 @@ export class AnalysisStore {
       instruction: row.instruction,
       status: row.status,
       createdAt: row.created_at,
-      documentTags: this.#db
-        .all<{ position: number }>(
-          'SELECT d.position FROM analysis_documents a JOIN documents d ON d.id = a.document_id WHERE a.analysis_id = ? ORDER BY d.position',
+      documentNames: this.#db
+        .all<{ name: string }>(
+          'SELECT d.name FROM analysis_documents a JOIN documents d ON d.id = a.document_id WHERE a.analysis_id = ? ORDER BY d.position',
           row.id,
         )
-        .map((document) => tagFor(document.position)),
+        .map((document) => document.name),
     }));
   }
 
@@ -204,7 +204,10 @@ export class AnalysisStore {
       row.status === 'declined'
         ? []
         : findMissing(readable, facts).filter(
-            (item) => item.reason === 'left_blank' || inScope(plan, item.field),
+            (item) =>
+              // A blank is worth showing whenever gaps were asked about, whatever the field.
+              (item.reason === 'left_blank' && plan.views.includes('missing')) ||
+              inScope(plan, item.field),
           );
     return {
       id: row.id,

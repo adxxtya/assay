@@ -44,6 +44,7 @@ export function findMissing(documents: CheckedDocument[], facts: Fact[]): Missin
       .flatMap((segment, index) => blankField(document, segment, document.segments[index + 1]))
       .filter((item) => !stated.has(item.field));
     const known = new Set([...stated, ...blanks.map((item) => item.field)]);
+    if (stated.has('applicant')) known.add('company_name');
     const absent = EXPECTED_FIELDS[document.kind]
       .filter((id) => !known.has(id))
       .map((id): MissingItem => {

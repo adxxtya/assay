@@ -13,7 +13,7 @@ import type { DocumentStore } from '../db/documents.ts';
 import { AppError } from '../errors.ts';
 import { customFieldId, fieldById } from '../facts/catalogue.ts';
 import { compare } from '../facts/compare.ts';
-import { normalise, normalisePeriod } from '../facts/normalise.ts';
+import { normalise, normalisePeriod, onlyCurrency } from '../facts/normalise.ts';
 import { IDENTITY_KEYS, inScope } from '../facts/scope.ts';
 import { type Claim, verify } from '../facts/verify.ts';
 import { createLimiter } from '../limiter.ts';
@@ -99,6 +99,8 @@ export async function analyse(
   const finish = (
     rest: Omit<Parameters<AnalysisStore['save']>[0], keyof typeof record | 'durationMs'>,
   ) => {
+    // One may have been deleted while this ran.
+    loadDocuments(request.documentIds, dependencies.documents);
     analyses.save({ ...record, ...rest, durationMs: Math.round(performance.now() - started) });
     // Read back, so the live result and a reopened one cannot differ.
     const saved = analyses.find(record.id);
@@ -289,7 +291,8 @@ async function readDocument(
     });
   }
   const checked = results.flatMap((result) => (result.status === 'fulfilled' ? result.value : []));
-  const facts = unique(checked.flatMap(({ fact }) => fact ?? []));
+  const currency = onlyCurrency(document.segments.map((segment) => segment.text));
+  const facts = unique(checked.flatMap(({ fact }) => (fact ? withCurrency(fact, currency) : [])));
   if (facts.length > MAX_FACTS) {
     notices.push({
       code: 'facts_truncated',
@@ -350,6 +353,12 @@ function resolveField(raw: ClaimsReply['claims'][number]) {
   const label = raw.label ?? 'Other detail';
   return { id: customFieldId(label), label, category: 'other', type: raw.type } as const;
 }
+
+/** "9,750,000" under "Reporting currency: EUR" is euros. */
+const withCurrency = (fact: DraftFact, currency: string | null): DraftFact =>
+  fact.valueType === 'money' && currency
+    ? { ...fact, normalized: fact.normalized.replace(/^\?/, currency) }
+    : fact;
 
 /** A name on every page is one fact. The first place it appears is the one cited. */
 function unique(facts: DraftFact[]): DraftFact[] {

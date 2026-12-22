@@ -1,6 +1,6 @@
 import type { CheckResult, Citation, Segment, ValueType } from '@assay/shared';
 import { fieldById, fieldByName } from './catalogue.ts';
-import { normalise, parseAmount } from './normalise.ts';
+import { isNegative, LEADING_SCALE, normalise } from './normalise.ts';
 
 /** What a provider says it found. Untrusted until every check here passes. */
 export interface Claim {
@@ -29,8 +29,8 @@ export function verify(
 ): { checks: CheckResult[]; citation: Citation | null } {
   const index = segments.findIndex((segment) => segment.ordinal === claim.segment);
   const source = index >= 0;
-  const location = source
-    ? locateQuote(claim.quote, segments.slice(index, index + MAX_QUOTE_SEGMENTS))
+  const place = source
+    ? findQuote(claim.quote, segments.slice(index, index + MAX_QUOTE_SEGMENTS))
     : null;
   const quote = squash(claim.quote);
   const documentText = () => squash(segments.map((segment) => segment.text).join(' '));
@@ -44,13 +44,14 @@ export function verify(
     ),
     result(
       'quote_verbatim',
-      location !== null,
+      place !== null,
       'The quote is in the document word for word.',
       'These words are not at the cited place in the document.',
     ),
     result(
       'value_in_quote',
-      contains(quote, claim.value) && isWholeFigure(claim, quote),
+      // Where the quote stops must not change what the value says, so its line is read too.
+      place ? statesValue(claim, place) : contains(quote, claim.value),
       'The value is inside the quote.',
       'The value is not what the quoted words say.',
     ),
@@ -77,7 +78,7 @@ export function verify(
     ),
   ];
   const passed = checks.every((check) => check.passed);
-  return { checks, citation: passed && location ? { documentId, ...location } : null };
+  return { checks, citation: passed && place ? { documentId, ...cite(place) } : null };
 }
 
 const result = (id: CheckResult['id'], passed: boolean, yes: string, no: string): CheckResult => ({
@@ -92,7 +93,7 @@ function labelCheck(claim: Claim, quote: string): CheckResult {
     return result('label_in_quote', true, 'No label was claimed; the field was inferred.', '');
   }
   const meaning = fieldByName(claim.label);
-  if (meaning && fieldById(claim.field) && meaning.id !== claim.field) {
+  if (fieldById(claim.field) && meaning?.id !== claim.field) {
     return result(
       'label_in_quote',
       false,
@@ -108,22 +109,57 @@ function labelCheck(claim: Claim, quote: string): CheckResult {
   );
 }
 
+/** Where a quote was found, with the lines around it. */
+interface Place {
+  /** The lines from the cited one on, spacing evened out and lower case. */
+  text: string;
+  /** Which line and offset each character of `text` came from. */
+  origin: { segment: Segment; offset: number }[];
+  start: number;
+  end: number;
+  window: Segment[];
+}
+
 /**
- * "4.6" is inside "4.6 million", and "420,000" is inside "(420,000)", but
- * neither is the figure. The sign and scale around the value must not change it.
+ * The value has to be all of what is written there. "4.6" is in "4.6 million",
+ * "420,000" in "(420,000)" and "5.75%" in "15.75%", and none of them is the value.
  */
-function isWholeFigure(claim: Claim, quote: string): boolean {
-  if (claim.type !== 'money' && claim.type !== 'number') return true;
-  const claimed = parseAmount(claim.value)?.amount;
+function statesValue(claim: Claim, { text, origin, start, end }: Place): boolean {
   const target = squash(claim.value);
-  for (let at = quote.indexOf(target); at >= 0; at = quote.indexOf(target, at + 1)) {
-    const before = /[-−(]\s*(?:[a-z]{3}|[€£$₹])?\s*$/.exec(quote.slice(0, at))?.[0] ?? '';
-    const after =
-      /^\s*(?:thousand|million|billion|mn|bn|[kmb])\b/.exec(quote.slice(at + target.length))?.[0] ??
-      '';
-    if (parseAmount(before + target + after)?.amount === claimed) return true;
+  if (target === '') return false;
+  for (let at = text.indexOf(target, start); at >= 0; at = text.indexOf(target, at + 1)) {
+    const stop = at + target.length;
+    if (stop > end) return false;
+    const line = origin[at]?.segment;
+    const lineStart = origin.findIndex((from) => from.segment === line);
+    const before = text.slice(lineStart, at);
+    const after = text.slice(stop);
+    const sameLine = origin[stop]?.segment === origin[stop - 1]?.segment;
+    if (
+      isBoundary(text, at) &&
+      isBoundary(text, stop) &&
+      !changesMeaning(claim.type, before, after, sameLine)
+    ) {
+      return true;
+    }
   }
   return false;
+}
+
+/** Whether the words either side of a value would make it a different one. */
+function changesMeaning(
+  type: ValueType,
+  before: string,
+  after: string,
+  sameLine: boolean,
+): boolean {
+  if (type === 'identifier')
+    return /[\p{L}\p{N}][-/]$/u.test(before) || /^[-/][\p{L}\p{N}]/u.test(after);
+  if (type === 'percent') return /(?:^|[\s:(|])[-−]$/.test(before);
+  if (type !== 'money' && type !== 'number') return false;
+  // A lone "m" on the next line is a list marker; "million" there is the rest of the figure.
+  const scale = LEADING_SCALE.exec(after)?.[0].trim();
+  return isNegative(before) || (scale !== undefined && (sameLine || scale.length > 2));
 }
 
 const squash = (text: string) => fold(text.replace(/\s+/g, ' ').trim());
@@ -154,14 +190,14 @@ function isBoundary(text: string, at: number): boolean {
   return !/^\d[.,]\d/.test(around) && !/\d[.,]\d$/.test(around);
 }
 
-/** Finds the quote ignoring case and spacing, then maps it back to exact offsets. */
-export function locateQuote(quote: string, window: Segment[]): Omit<Citation, 'documentId'> | null {
+/** Finds the quote ignoring case and spacing. It has to begin on the first line given. */
+function findQuote(quote: string, window: Segment[]): Place | null {
   const target = squash(quote);
   const first = window[0];
   if (target === '' || !first) return null;
 
   let text = '';
-  const origin: { segment: Segment; offset: number }[] = [];
+  const origin: Place['origin'] = [];
   for (const segment of window) {
     if (text !== '' && !text.endsWith(' ')) {
       text += ' ';
@@ -178,30 +214,38 @@ export function locateQuote(quote: string, window: Segment[]): Omit<Citation, 'd
       origin.push({ segment, offset });
     }
   }
+  const folded = fold(text);
+  const start = folded.indexOf(target);
+  if (start < 0 || origin[start]?.segment !== first) return null;
+  return { text: folded, origin, start, end: start + target.length, window };
+}
 
-  const at = fold(text).indexOf(target);
-  const start = origin[at];
-  const end = origin[at + target.length - 1];
-  // The quote has to begin on the line that was cited.
-  if (at < 0 || !start || !end || start.segment !== first) return null;
-
+/** Maps a found quote back to exact offsets in the original lines. */
+function cite({ origin, start, end, window }: Place): Omit<Citation, 'documentId'> {
+  const from = origin[start] as Place['origin'][number];
+  const to = origin[end - 1] as Place['origin'][number];
   const touched = window.filter(
-    (segment) => segment.ordinal >= start.segment.ordinal && segment.ordinal <= end.segment.ordinal,
+    (segment) => segment.ordinal >= from.segment.ordinal && segment.ordinal <= to.segment.ordinal,
   );
   const spans = touched.map((segment) => ({
     ordinal: segment.ordinal,
-    start: segment === start.segment ? start.offset : 0,
-    end: segment === end.segment ? end.offset + 1 : segment.text.length,
+    start: segment === from.segment ? from.offset : 0,
+    end: segment === to.segment ? to.offset + 1 : segment.text.length,
   }));
   return {
-    segmentStart: start.segment.ordinal,
-    segmentEnd: end.segment.ordinal,
+    segmentStart: from.segment.ordinal,
+    segmentEnd: to.segment.ordinal,
     quote: touched
       .map((segment, index) => segment.text.slice(spans[index]?.start, spans[index]?.end).trim())
       .join(' '),
     spans,
-    locator: locator(start.segment, end.segment),
+    locator: locator(from.segment, to.segment),
   };
+}
+
+export function locateQuote(quote: string, window: Segment[]): Omit<Citation, 'documentId'> | null {
+  const place = findQuote(quote, window);
+  return place && cite(place);
 }
 
 export function locator(start: Segment, end: Segment = start): string {

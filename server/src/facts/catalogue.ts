@@ -33,14 +33,13 @@ export const CATALOGUE: FieldDefinition[] = [
     'license holder',
     'account holder',
     'borrower',
-    'applicant',
-    'applicant name',
     'customer name',
     'entity name',
     'company',
     'entity',
     'tenant',
   ),
+  field('applicant', 'Applicant', 'identity', 'name', 'applicant name'),
   field('trading_name', 'Trading name', 'identity', 'name', 'trading as', 'doing business as'),
   field('lender', 'Lender', 'identity', 'name', 'lender name'),
   field(
@@ -199,15 +198,8 @@ export const CATALOGUE: FieldDefinition[] = [
     'rate of interest',
     'annual interest rate',
   ),
-  field(
-    'agreement_date',
-    'Agreement date',
-    'date',
-    'date',
-    'date of agreement',
-    'effective date',
-    'commencement date',
-  ),
+  field('agreement_date', 'Agreement date', 'date', 'date', 'date of agreement'),
+  field('start_date', 'Start date', 'date', 'date', 'effective date', 'commencement date'),
   field(
     'maturity_date',
     'Maturity date',
@@ -231,6 +223,12 @@ export const CATALOGUE: FieldDefinition[] = [
   ),
 ];
 
+/** A party has one licence, but a document may name several people, places and parties. */
+export const mayRepeat = (id: string): boolean =>
+  id.startsWith('custom_') ||
+  ['company_name', 'applicant', 'registered_address'].includes(id) ||
+  byId.get(id)?.category === 'contact';
+
 const byId = new Map(CATALOGUE.map((definition) => [definition.id, definition]));
 const byName = new Map(
   CATALOGUE.flatMap((definition) => definition.names.map((name) => [name, definition] as const)),
@@ -243,7 +241,7 @@ const cleanName = (text: string) =>
     .toLowerCase()
     .replace(/\(.*?\)/g, ' ')
     .replace(/[’]/g, "'")
-    .replace(/[^a-z0-9' -]/g, ' ')
+    .replace(/[^\p{L}\p{M}\p{N}' -]/gu, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 
@@ -252,9 +250,7 @@ export const fieldByName = (text: string): FieldDefinition | undefined =>
 
 /** An id for something a document names that the catalogue does not. */
 export function customFieldId(label: string): string {
-  return `custom_${cleanName(label)
-    .replace(/[^a-z0-9]+/g, '_')
-    .slice(0, 60)}`;
+  return `custom_${cleanName(label).replace(/ /g, '_').slice(0, 120)}`;
 }
 
 /** What a reviewer would expect each kind of document to state. */

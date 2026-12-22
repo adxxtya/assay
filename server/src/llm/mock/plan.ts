@@ -35,7 +35,7 @@ const OUT_OF_SCOPE: [RegExp, string][] = [
     'This asks what will happen. The documents record what was stated when they were written, and a projection from them would look better supported than it is.',
   ],
   [
-    /\b(should (we|i|the bank)|approve|reject|decline|recommend\w*|creditworth\w*|safe to lend|good investment|is it legal|enforceable)\b/i,
+    /\b(should (we|i|the bank)|approve|reject|decline (the|this|it|them|or)|recommend\w*|creditworth\w*|safe to lend|(good|better|best|safest) (investment|bet|choice)|invest in|is it legal|enforceable)\b/i,
     'This asks for a decision. Assay reports what the documents say and where they disagree. Judging the application is left to the person responsible for it.',
   ],
   [

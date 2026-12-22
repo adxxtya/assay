@@ -84,6 +84,55 @@ describe('an unsupported claim is refused by the check that should catch it', ()
     expect(failures({ ...partial, value: '12,345,678' })).toEqual([]);
   });
 
+  test.each([
+    ['Annual revenue was EUR 4.6 million last year.', 'EUR 4.6', 'revenue', 'money'],
+    ['Annual revenue was EUR 12,345,678.', 'EUR 12,345', 'revenue', 'money'],
+    ['Annual revenue was EUR 4850000.', 'EUR 485', 'revenue', 'money'],
+    ['Licence number: TL-2024-08871', 'TL-2024-088', 'licence_number', 'identifier'],
+    ['Licence number: TL-2024-08871', 'TL-2024', 'licence_number', 'identifier'],
+  ] as const)('a quote that stops early to hide the rest: %s as %s', (line, value, field, type) => {
+    const quote = line.slice(0, line.indexOf(value) + value.length);
+    const claim = { ...honest, field, type, value, quote, label: null, period: null, segment: 0 };
+    const { checks } = verify(claim, 'doc', segmentsOf(line));
+    expect(checks.filter((check) => !check.passed).map((check) => check.id)).toEqual([
+      'value_in_quote',
+    ]);
+  });
+
+  test('a quote that starts late to hide the rest', () => {
+    const claim = { ...honest, label: null, period: null, segment: 0 };
+    const checked = (line: string, change: Partial<Claim>) =>
+      verify({ ...claim, ...change }, 'doc', segmentsOf(line)).citation;
+    expect(
+      checked('Interest rate: 15.75%', {
+        field: 'interest_rate',
+        type: 'percent',
+        value: '5.75%',
+        quote: '5.75%',
+      }),
+    ).toBeNull();
+    expect(
+      checked('(EUR 420,000) Net profit', {
+        field: 'net_profit',
+        value: 'EUR 420,000',
+        quote: 'EUR 420,000) Net profit',
+      }),
+    ).toBeNull();
+  });
+
+  test('a value filed under a field its label does not name', () => {
+    const claim = {
+      ...honest,
+      label: 'Cost of sales',
+      value: 'EUR 2,000,000',
+      quote: 'Cost of sales: EUR 2,000,000',
+      period: null,
+      segment: 0,
+    };
+    const { checks } = verify(claim, 'doc', segmentsOf(claim.quote));
+    expect(checks.find((check) => check.id === 'label_in_quote')?.passed).toBe(false);
+  });
+
   test('a value filed under a field its own label contradicts', () => {
     expect(failures({ field: 'net_profit' })).toEqual(['label_in_quote']);
   });

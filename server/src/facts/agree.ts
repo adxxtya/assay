@@ -9,12 +9,15 @@ export interface Judgement {
 }
 
 /** Decides whether two values say the same thing. No model is involved. */
-export function compareValues(a: Fact, b: Fact): Judgement {
+export function compareValues(
+  a: Fact,
+  b: Fact,
+  names: [string, string] = ['One', 'the other'],
+): Judgement {
   if (a.value.trim() === b.value.trim()) return { agreement: 'same', note: null };
   if (a.valueType === 'money' && b.valueType === 'money') return compareMoney(a, b);
-  if (a.normalized === b.normalized) {
-    return { agreement: 'equivalent', note: 'Written differently, same value.' };
-  }
+  if (a.normalized === b.normalized) return { agreement: 'equivalent', note: null };
+  if (a.valueType !== b.valueType) return { agreement: 'different', note: null };
   if (a.valueType === 'date') return { agreement: 'different', note: daysApart(a, b) };
   if (a.valueType === 'percent') {
     const gap = Math.abs(Number.parseFloat(a.normalized) - Number.parseFloat(b.normalized));
@@ -24,27 +27,41 @@ export function compareValues(a: Fact, b: Fact): Judgement {
   if (a.valueType === 'address' && isShorterForm(a.normalized, b.normalized)) {
     return { agreement: 'equivalent', note: 'One address is less complete than the other.' };
   }
-  return { agreement: 'different', note: wordNote(a.normalized, b.normalized) };
+  return { agreement: 'different', note: wordNote(a.normalized, b.normalized, names) };
 }
+
+const MAX_ROUNDING = 0.02;
+
+/** As resolved when the fact was read, which may be from elsewhere in its document. */
+const currencyOf = (fact: Fact) => {
+  const [currency] = fact.normalized.split(' ');
+  return currency === '?' ? null : currency;
+};
 
 function compareMoney(a: Fact, b: Fact): Judgement {
   const left = parseMoney(a.value);
   const right = parseMoney(b.value);
   if (!left || !right) return { agreement: 'different', note: null };
-  if (left.currency && right.currency && left.currency !== right.currency) {
-    return {
-      agreement: 'different',
-      note: `Different currencies: ${left.currency} and ${right.currency}.`,
-    };
+  const [from, to] = [currencyOf(a), currencyOf(b)];
+  if (from && to && from !== to) {
+    return { agreement: 'different', note: `Different currencies: ${from} and ${to}.` };
   }
   const gap = Math.abs(left.amount - right.amount);
-  if (gap === 0) return { agreement: 'equivalent', note: 'Written differently, same value.' };
-  if (gap <= Math.max(left.tolerance, right.tolerance)) {
+  if (gap === 0) return { agreement: 'equivalent', note: null };
+  const base = Math.max(Math.abs(left.amount), Math.abs(right.amount));
+  // "EUR 1 million" could stand for 500,001, but nobody would call those the same loan.
+  if (gap <= Math.max(left.tolerance, right.tolerance) && gap / base <= MAX_ROUNDING) {
     return { agreement: 'equivalent', note: 'Agrees once the rounded figure is allowed for.' };
   }
-  const base = Math.max(Math.abs(left.amount), Math.abs(right.amount));
   const share = ((gap / base) * 100).toFixed(1);
-  const currency = left.currency ?? right.currency;
+  const currency = from ?? to;
+  const ratio = base / Math.min(Math.abs(left.amount), Math.abs(right.amount));
+  if (ratio === 1e3 || ratio === 1e6) {
+    return {
+      agreement: 'different',
+      note: `Exactly ${ratio.toLocaleString('en-GB')} times apart, so one may be in ${ratio === 1e3 ? 'thousands' : 'millions'}.`,
+    };
+  }
   return {
     agreement: 'different',
     note: `${currency ? `${currency} ` : ''}${gap.toLocaleString('en-GB')} apart (${share}%).`,
@@ -64,6 +81,8 @@ function identifierNote(a: Fact, b: Fact): string {
   return `${count} ${count === 1 ? 'character differs' : 'characters differ'}.`;
 }
 
+const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
 function isShorterForm(a: string, b: string): boolean {
   const [short = [], long = []] = [a.split(' '), b.split(' ')].sort((x, y) => x.length - y.length);
   const numbers = (words: string[]) => words.filter((word) => /^\d+$/.test(word)).join();
@@ -74,7 +93,7 @@ function isShorterForm(a: string, b: string): boolean {
   );
 }
 
-function wordNote(a: string, b: string): string | null {
+function wordNote(a: string, b: string, [first, second]: [string, string]): string | null {
   const left = a.split(' ');
   const right = b.split(' ');
   const onlyLeft = left.filter((word) => !right.includes(word));
@@ -83,9 +102,11 @@ function wordNote(a: string, b: string): string | null {
   if (onlyLeft.length > 0 && onlyRight.length > 0) {
     return `“${onlyLeft.join(' ')}” against “${onlyRight.join(' ')}”.`;
   }
+  if (onlyLeft.length + onlyRight.length === 0) return 'Same words in a different order.';
+  const [has, lacks] = onlyLeft.length > 0 ? [first, second] : [second, first];
   // Names are compared with "&" written out.
   const extra = [...onlyLeft, ...onlyRight].join(' ').replace(/^and$/, 'and” or “&');
-  return extra ? `Only one has “${extra}”.` : 'Same words in a different order.';
+  return `${capital(has)} has “${extra}”, ${lacks.charAt(0).toLowerCase()}${lacks.slice(1)} does not.`;
 }
 
 const LEGAL_WORDS = new Set([
@@ -109,6 +130,9 @@ const coreWords = (name: string) =>
     .split(' ')
     .filter((word) => !LEGAL_WORDS.has(word));
 
+const ordinals = (words: string[]) =>
+  words.filter((word) => /^(?:\d+|[ivx]+)$/.test(word)).join(' ');
+
 /** Comparing letter by letter costs length squared, and no real name is longer than this. */
 const LONGEST_NAME = 120;
 
@@ -116,6 +140,8 @@ const LONGEST_NAME = 120;
 export function sameCompany(a: string, b: string): boolean {
   const left = coreWords(a);
   const right = coreWords(b);
+  // Fund I and Fund II are one letter apart and are not the same fund.
+  if (ordinals(left) !== ordinals(right)) return false;
   if (left.length === 0 || right.length === 0) return normaliseName(a) === normaliseName(b);
   const shared = left.filter((word) => right.includes(word)).length;
   if (shared / new Set([...left, ...right]).size >= 0.6) return true;

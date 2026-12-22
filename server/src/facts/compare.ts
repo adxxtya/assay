@@ -1,7 +1,7 @@
 import type { ComparisonRow, Fact, Subject, Verdict } from '@assay/shared';
 import { compareValues, sameCompany } from './agree.ts';
-import { CATALOGUE } from './catalogue.ts';
-import { normaliseName, parseDate, parseMoney } from './normalise.ts';
+import { CATALOGUE, mayRepeat } from './catalogue.ts';
+import { hasPeriod, normaliseName, parseDate } from './normalise.ts';
 
 export interface ComparableDocument {
   id: string;
@@ -56,7 +56,7 @@ export function compare(documents: ComparableDocument[], facts: Fact[]): Compari
 
   if (subjects.length > 1) {
     assumptions.push(
-      `These documents describe ${subjects.length} different companies. Differences between companies are shown side by side and are not counted as discrepancies.`,
+      `These documents describe ${subjects.length} different companies or people. Differences between them are shown side by side and are not counted as discrepancies.`,
     );
   }
   noteFormats(documents, facts, assumptions);
@@ -76,7 +76,10 @@ function groupHolders(
     }
     return [...byEntity.values()].map((group) => {
       const name =
-        group[0]?.entity ?? group.find((fact) => fact.field === 'company_name')?.value ?? null;
+        group[0]?.entity ??
+        group.find((fact) => fact.field === 'company_name')?.value ??
+        group.find((fact) => fact.field === 'applicant')?.value ??
+        null;
       return { documentId: document.id, name, key: name && normaliseName(name), facts: group };
     });
   });
@@ -99,14 +102,7 @@ function groupHolders(
   }
 
   const unnamed = holders.filter((holder) => holder.name === null);
-  if (groups.length === 0) {
-    if (unnamed.filter((holder) => holder.facts.length > 0).length > 1) {
-      assumptions.push(
-        'No document names a company, so all of them were taken to be about the same one.',
-      );
-    }
-    return unnamed.length > 0 ? [unnamed] : [];
-  }
+  if (groups.length === 0) return groupUnnamed(unnamed, assumptions);
   const only = groups.length === 1 ? groups[0] : undefined;
   for (const holder of unnamed) {
     if (only) {
@@ -119,6 +115,33 @@ function groupHolders(
     } else if (holder.facts.length > 0) groups.push([holder]);
   }
   return groups;
+}
+
+/** With no company to go by, documents belong together unless they name different people. */
+function groupUnnamed(holders: Holder[], assumptions: string[]): Holder[][] {
+  const groups: Holder[][] = [];
+  for (const holder of holders) {
+    const group = groups.find((members) =>
+      members.every((member) => !describesSomeoneElse(holder, member)),
+    );
+    if (group) group.push(holder);
+    else groups.push([holder]);
+  }
+  if (groups.some((group) => group.filter((holder) => holder.facts.length > 0).length > 1)) {
+    assumptions.push(
+      groups.length === 1
+        ? 'No document names a company, so all of them were taken to be about the same one.'
+        : 'No document names a company. Those that give different contact details were taken to be about different people.',
+    );
+  }
+  return groups;
+}
+
+function describesSomeoneElse(a: Holder, b: Holder): boolean {
+  const emails = (holder: Holder) =>
+    holder.facts.filter((fact) => fact.field === 'contact_email').map((fact) => fact.normalized);
+  const [left, right] = [emails(a), emails(b)];
+  return left.length > 0 && right.length > 0 && !left.some((email) => right.includes(email));
 }
 
 function isSameSubject(a: Holder, b: Holder, fuzzy: boolean): boolean {
@@ -143,12 +166,12 @@ function rowsFor(
   const latest = latestPeriods(comparable);
   const groups = Map.groupBy(comparable, (fact) => {
     const assumed = fact.period ?? latest.get(fact.field) ?? null;
-    if (fact.valueType === 'money' && !fact.period && assumed) {
+    if (hasPeriod(fact.valueType) && !fact.period && assumed) {
       assumptions.push(
         `${label(documents, fact.citation.documentId)} gives no period for ${fact.label.toLowerCase()} of ${subjectName}. It was compared with ${assumed}.`,
       );
     }
-    return `${fact.field}|${fact.valueType === 'money' ? (assumed ?? '') : ''}`;
+    return `${fact.field}|${hasPeriod(fact.valueType) ? (assumed ?? '') : ''}`;
   });
 
   return [...groups.entries()]
@@ -162,7 +185,7 @@ function rowsFor(
         category: first.category,
         valueType: first.valueType,
         period: key.split('|')[1] || null,
-        ...judge(group),
+        ...judge(group, documents),
         cells: documentIds.map((documentId) => ({
           documentId,
           factIds: group
@@ -185,28 +208,70 @@ function latestPeriods(facts: Fact[]): Map<string, string> {
 const position = new Map(CATALOGUE.map((definition, index) => [definition.id, index]));
 const order = (row: ComparisonRow) => position.get(row.field) ?? CATALOGUE.length;
 
-/** A conflict is settled by one pair. The rest only add notes, and a few of those are enough. */
+/** A conflict is settled by one pair. The rest only add notes, and a reader needs few of those. */
 const ENOUGH_CONFLICTS = 20;
+const NOTES_SHOWN = 2;
 
-function judge(facts: Fact[]): { verdict: Verdict; note: string | null } {
-  const distinct = [...new Map(facts.map((fact) => [fact.value.trim(), fact])).values()];
-  const notes = new Set<string>();
-  let conflicts = 0;
+function judge(
+  facts: Fact[],
+  documents: ComparableDocument[],
+): { verdict: Verdict; note: string | null } {
+  const sources = new Set(facts.map((fact) => fact.citation.documentId)).size;
+  const tagOf = (fact: Fact) =>
+    documents.find((document) => document.id === fact.citation.documentId)?.tag ?? '?';
+  const conflicts: { between: string; note: string | null }[] = [];
   let loose: string | null = null;
-  pairs: for (const [index, fact] of distinct.entries()) {
-    for (const other of distinct.slice(index + 1)) {
-      const { agreement, note } = compareValues(fact, other);
-      if (agreement === 'equivalent') loose ??= note;
-      if (agreement !== 'different') continue;
-      if (note) notes.add(note);
-      conflicts += 1;
-      if (conflicts >= ENOUGH_CONFLICTS) break pairs;
+  let varied = false;
+  for (const [fact, other] of pairsToJudge(facts)) {
+    const names = [tagOf(fact), tagOf(other)] as const;
+    const apart = names[0] !== names[1];
+    const { agreement, note } = compareValues(
+      fact,
+      other,
+      apart ? [`Document ${names[0]}`, `Document ${names[1]}`] : undefined,
+    );
+    if (agreement === 'equivalent') {
+      varied = true;
+      loose ??= note;
+    }
+    if (agreement !== 'different') continue;
+    conflicts.push({ between: apart ? names.join(' and ') : `Within ${names[0]}`, note });
+    if (conflicts.length >= ENOUGH_CONFLICTS) break;
+  }
+  if (conflicts.length > 0) {
+    const noted = conflicts.filter(({ note }) => note !== null);
+    const shown = noted
+      .slice(0, NOTES_SHOWN)
+      .map(({ between, note }) => (conflicts.length > 1 ? `${between}: ${note}` : note));
+    if (noted.length > NOTES_SHOWN) shown.push('Other pairs differ too.');
+    return { verdict: 'conflict', note: shown.join(' ') || null };
+  }
+  if (sources < 2) return { verdict: 'single', note: null };
+  return varied ? { verdict: 'equivalent', note: loose } : { verdict: 'match', note: null };
+}
+
+/**
+ * Each different value against each other one. Where a document can rightly give
+ * several, such as the addresses of two parties, two documents agree when any
+ * value is in both, and one document cannot contradict itself.
+ */
+function* pairsToJudge(facts: Fact[]): Generator<[Fact, Fact]> {
+  if (!mayRepeat(facts[0]?.field ?? '')) {
+    const distinct = [...new Map(facts.map((fact) => [fact.value.trim(), fact])).values()];
+    for (const [index, fact] of distinct.entries()) {
+      for (const other of distinct.slice(index + 1)) yield [fact, other];
+    }
+    return;
+  }
+  const bySource = [...Map.groupBy(facts, (fact) => fact.citation.documentId).values()];
+  for (const [index, left] of bySource.entries()) {
+    for (const right of bySource.slice(index + 1)) {
+      const pairs = left.flatMap((fact) => right.map((other): [Fact, Fact] => [fact, other]));
+      const agreeing = pairs.find(([a, b]) => compareValues(a, b).agreement !== 'different');
+      const chosen = agreeing ?? pairs[0];
+      if (chosen) yield chosen;
     }
   }
-  if (conflicts > 0) return { verdict: 'conflict', note: [...notes].join(' ') || null };
-  const sources = new Set(facts.map((fact) => fact.citation.documentId)).size;
-  if (sources < 2) return { verdict: 'single', note: null };
-  return loose ? { verdict: 'equivalent', note: loose } : { verdict: 'match', note: null };
 }
 
 function noteFormats(documents: ComparableDocument[], facts: Fact[], assumptions: string[]): void {
@@ -221,7 +286,7 @@ function noteFormats(documents: ComparableDocument[], facts: Fact[], assumptions
       );
     }
     const bare = own.filter(
-      (fact) => fact.valueType === 'money' && !parseMoney(fact.value)?.currency,
+      (fact) => fact.valueType === 'money' && fact.normalized.startsWith('?'),
     );
     if (bare.length > 0) {
       assumptions.push(
