@@ -1,0 +1,35 @@
+{
+  "name": "@assay/server",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --env-file-if-exists=../.env --watch-path=src --watch-path=../shared/src src/index.ts",
+    "start": "node --env-file-if-exists=../.env src/index.ts",
+    "typecheck": "tsc -p .",
+    "test": "vitest run",
+    "samples": "node scripts/make-samples.ts",
+    "db:reset": "node --env-file-if-exists=../.env scripts/reset-db.ts"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.24.0",
+    "@assay/shared": "workspace:*",
+    "@tesseract.js-data/eng": "^1.0.0",
+    "csv-parse": "^7.0.3",
+    "express": "^5.3.0",
+    "express-rate-limit": "^8.7.6",
+    "helmet": "^9.0.0",
+    "multer": "^2.5.0",
+    "tesseract.js": "^7.0.0",
+    "unpdf": "^3.1.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@resvg/resvg-js": "^2.6.2",
+    "@types/express": "^5.0.6",
+    "@types/multer": "^2.3.0",
+    "@types/node": "^26.6.12",
+    "pdf-lib": "^1.17.1",
+    "vitest": "^5.1.2"
+  }
+}
