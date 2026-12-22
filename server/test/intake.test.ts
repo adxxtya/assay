@@ -164,6 +164,7 @@ describe('long documents', () => {
   });
 
   test('a single line over the budget still goes through', () => {
-    expect(chunkSegments(segmentsOf('x'.repeat(5_000), 'short'), 1_000).flat()).toHaveLength(2);
+    const chunks = chunkSegments(segmentsOf('x'.repeat(5_000), 'short'), 1_000);
+    expect(chunks.map((chunk) => chunk.map((segment) => segment.ordinal))).toEqual([[0], [1]]);
   });
 });

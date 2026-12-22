@@ -131,8 +131,20 @@ describe('deciding whether two values agree', () => {
       'Same characters in a different order.',
     );
     expect(note('revenue', 'EUR 4,850,000', 'EUR 4,580,000')).toBe('EUR 270,000 apart (5.6%).');
+    expect(note('revenue', 'EUR 5,000', 'EUR 5')).toContain('thousands');
     expect(note('licence_expiry', '28 February 2027', '28 February 2026')).toBe('365 days apart.');
   });
+});
+
+test('a long list of conflicts is summed up', () => {
+  const tags = ['a', 'b', 'c', 'd'];
+  const { rows } = compare(
+    tags.map((id) => ({ id, tag: id.toUpperCase(), name: id })),
+    tags.map((id, index) => fact(id, 'licence_number', `TL-${index}${index}${index}`)),
+  );
+  expect(rows[0]?.note).toBe(
+    'A and B: 3 characters differ. A and C: 3 characters differ. Other pairs differ too.',
+  );
 });
 
 test('a misspelling is explained once, however many ways the right name is written', () => {
@@ -291,8 +303,13 @@ describe('hostile input stays cheap', () => {
   });
 
   test('a line of spaces after a label', () => {
-    const segments = segmentsOf(`Notes:${' '.repeat(100_000)}x`);
-    within(500, () => findMissing([{ id: 'a', kind: 'other', segments }], []));
+    const spaces = ' '.repeat(100_000);
+    const segments = segmentsOf(`Notes:${spaces}x`, `Revenue:${spaces}`);
+    within(500, () =>
+      expect(
+        findMissing([{ id: 'a', kind: 'other', segments }], []).map((item) => item.field),
+      ).toEqual(['revenue']),
+    );
   });
 
   test('company names as long as a chapter', () => {

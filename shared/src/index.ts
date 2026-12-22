@@ -48,7 +48,6 @@ export interface DocumentSummary {
   sha256: string;
   pageCount: number | null;
   segmentCount: number;
-  characterCount: number;
   ocrConfidence: number | null;
   notices: Notice[];
   createdAt: string;

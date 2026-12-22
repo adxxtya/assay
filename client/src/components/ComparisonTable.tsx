@@ -110,16 +110,20 @@ export function ComparisonTable({ analysis, onOpen }: { analysis: Analysis; onOp
   );
 }
 
-/** Set when an amount has no currency of its own but its document states one. */
-const assumedCurrencies = (facts: Fact[]) => [
-  ...new Set(
-    facts.flatMap((fact) => {
-      const currency = fact.normalized.split(' ')[0] ?? '?';
-      const stated = /[A-Z]{3}|[€£$₹]/.test(fact.value);
-      return fact.valueType === 'money' && !stated && currency !== '?' ? [currency] : [];
-    }),
-  ),
-];
+/** What the cited words alone do not say, and the reader should know was worked out. */
+function remarks(facts: Fact[]): string[] {
+  const all = facts.flatMap((fact) => {
+    const currency = fact.normalized.split(' ')[0] ?? '?';
+    const stated = /[A-Z]{3}|[€£$₹]/.test(fact.value);
+    return [
+      ...(fact.valueType === 'money' && !stated && currency !== '?'
+        ? [`${currency}, from elsewhere in the document`]
+        : []),
+      ...(fact.labelStated ? [] : ['The document does not label this']),
+    ];
+  });
+  return [...new Set(all)];
+}
 
 function Row({
   row,
@@ -170,9 +174,9 @@ function Row({
                 {fact.value}
               </Quoted>
             ))}
-            {assumedCurrencies(cell.facts).map((currency) => (
-              <span key={currency} className="quiet assumed">
-                {currency}, from elsewhere in the document
+            {remarks(cell.facts).map((remark) => (
+              <span key={remark} className="quiet assumed">
+                {remark}
               </span>
             ))}
             {cell.facts.length === 0 && (

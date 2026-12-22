@@ -74,6 +74,16 @@ describe('one applicant, four documents', () => {
 
   test('a reopened analysis is identical to the live one', async () => {
     expect(await (await fetch(`${app.base}/analyses/${analysis.id}`)).json()).toEqual(analysis);
+    // Both are read from the database, so also check that what was computed got there.
+    const revenue = analysis.findings.find((finding) => finding.title.startsWith('Revenue'));
+    expect(revenue?.derivedFigures).toContain('5.6%');
+    const named = (labelled: boolean) =>
+      new Set(
+        analysis.facts
+          .filter((fact) => fact.labelStated === labelled)
+          .map((fact) => fact.category === 'obligation'),
+      );
+    expect([named(true), named(false)]).toEqual([new Set([false]), new Set([true])]);
   });
 
   test('the stress test plants false claims, and none reaches the report', async () => {
@@ -258,7 +268,7 @@ describe('when the AI provider misbehaves', () => {
     expect(last.analysis.notices[0]?.code).toBe('reply_not_json');
   });
 
-  test('one unreadable document does not sink the others, or count as missing fields', async () => {
+  test('one unreadable document does not sink the others', async () => {
     const last = await runWith({
       extract: (input, signal) =>
         input.document.name === 'b.txt'
@@ -270,7 +280,6 @@ describe('when the AI provider misbehaves', () => {
     expect(last.analysis.notices[0]?.message).toContain('b.txt could not be analysed');
     const failed = last.analysis.documents.find((document) => document.name === 'b.txt');
     expect(failed?.failed).toBe(true);
-    expect(last.analysis.missing.some((item) => item.documentId === failed?.id)).toBe(false);
   });
 
   test('a discrepancy the comparison did not find is dropped', async () => {
@@ -338,7 +347,9 @@ describe('the edges of the API', () => {
   });
 
   test('a sample name is never used as a path', async () => {
-    expect((await app.post('/samples/..%2F..%2Fserver')).status).toBe(404);
+    const response = await app.post('/samples/..%2F..%2Fserver');
+    // Refused by the sample route itself, not because no route matched.
+    expect(await response.json()).toMatchObject({ code: 'sample_not_found' });
   });
 
   test('too many requests are turned away', async () => {

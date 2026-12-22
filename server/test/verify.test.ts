@@ -211,3 +211,32 @@ describe('highlighting', () => {
     );
   });
 });
+
+test('a quote may run over six lines and no more', () => {
+  const lines = segmentsOf(...'a b c d e f g'.split(' '));
+  const claim = {
+    field: 'custom_x',
+    label: null,
+    type: 'text' as const,
+    period: null,
+    entity: null,
+    segment: 0,
+  };
+  expect(
+    verify({ ...claim, value: 'a', quote: 'a b c d e f' }, 'd', lines).citation,
+  ).not.toBeNull();
+  expect(verify({ ...claim, value: 'a', quote: 'a b c d e f g' }, 'd', lines).citation).toBeNull();
+});
+
+test('the value has to end inside the quote', () => {
+  const line = segmentsOf('Revenue: EUR 5');
+  const claim = { ...honest, label: 'Revenue', period: null, segment: 0 };
+  expect(verify({ ...claim, value: 'EUR 5', quote: 'Revenue' }, 'd', line).citation).toBeNull();
+});
+
+test('a scale wrapped onto the next line still belongs to the figure', () => {
+  const wrapped = segmentsOf('Revenue: EUR 4', 'million in total');
+  const claim = { ...honest, label: 'Revenue', period: null, segment: 0 };
+  const found = verify({ ...claim, value: 'EUR 4', quote: 'Revenue: EUR 4' }, 'd', wrapped);
+  expect(found.citation).toBeNull();
+});

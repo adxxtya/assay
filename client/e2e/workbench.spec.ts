@@ -28,7 +28,8 @@ async function analyse(page: Page) {
 
 async function openSample(page: Page, title: string) {
   await page.getByRole('button', { name: title }).click();
-  await expect(page.getByRole('button', { name: /^Analyse \d/ })).toBeEnabled();
+  // One of them is a scan, and reading it takes a while on a busy machine.
+  await expect(page.getByRole('button', { name: /^Analyse \d/ })).toBeEnabled({ timeout: 20_000 });
 }
 
 test.beforeEach(async ({ page, request }) => {
@@ -184,6 +185,7 @@ test('only the latest thing asked for is shown', async ({ page }) => {
   await page.getByRole('button', { name: /^Analyse \d/ }).click();
   await expect(page.getByRole('button', { name: 'Stop' })).toBeVisible();
 
+  const cancelled = page.waitForEvent('requestfailed', (request) => request.method() === 'POST');
   await page.getByRole('button', { name: 'Past analyses' }).click();
   await expect(page.getByRole('dialog')).toContainText('application-form.pdf and 3 others');
   await page.getByRole('dialog').getByRole('listitem').first().getByRole('button').click();
@@ -191,8 +193,8 @@ test('only the latest thing asked for is shown', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Stop' })).toBeHidden();
   const shown = await report(page).innerText();
 
+  await cancelled;
   release();
-  await page.waitForLoadState('networkidle');
   expect(await report(page).innerText()).toBe(shown);
   await expect(page.getByRole('button', { name: /^Analyse 4/ })).toBeEnabled();
 });

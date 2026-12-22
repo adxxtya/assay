@@ -2,5 +2,6 @@ packages:
   - shared
   - server
   - client
-onlyBuiltDependencies:
-  - esbuild
+# Its install script only prints a request for donations.
+ignoredBuiltDependencies:
+  - tesseract.js

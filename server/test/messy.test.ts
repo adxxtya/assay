@@ -178,14 +178,82 @@ describe('documents as people really write them', () => {
   });
 });
 
+const analysed = async (
+  files: Record<string, string>,
+  instruction = 'Compare everything',
+  env = {},
+) => {
+  const app = await startApp(mockProvider, env);
+  const { accepted } = await app.upload(files);
+  const analysis = await app.analyse(
+    instruction,
+    accepted.map((d) => d.id),
+  );
+  await app.close();
+  return analysis;
+};
+
+test('what was assumed is disclosed', async () => {
+  const one = await analysed({
+    'a.txt': 'Company name: Acme Ltd\nExpiry date: 03/04/2026\n',
+    'b.txt': 'Revenue: 500\n',
+  });
+  expect(one.assumptions.join('|')).toMatch(/read day first/);
+  expect(one.assumptions.join('|')).toMatch(/without a currency/);
+  expect(one.assumptions.join('|')).toMatch(/does not name a company/);
+  const none = await analysed({ 'a.txt': 'Revenue: EUR 5\n', 'b.txt': 'Revenue: EUR 6\n' });
+  expect(none.assumptions.join('|')).toMatch(/No document names a company/);
+});
+
+test('an unnamed document is not dropped beside several companies', async () => {
+  const analysis = await analysed({
+    'a.txt': 'Company name: Alder Freight plc\n',
+    'b.txt': 'Company name: Brindle Foods Ltd\n',
+    'c.txt': 'Revenue: EUR 6\n',
+  });
+  expect(analysis.subjects).toHaveLength(3);
+});
+
+test('one fact however often it is repeated', async () => {
+  const analysis = await analysed({ 'a.txt': 'Company name: Acme Ltd\n'.repeat(5) });
+  expect(analysis.facts).toHaveLength(1);
+});
+
+test('key dates includes a licence expiry', async () => {
+  const analysis = await analysed(
+    { 'a.txt': 'Trade licence\nExpiry date: 1 March 2027\n' },
+    'Extract key dates',
+  );
+  expect(analysis.facts.map((f) => f.field)).toContain('licence_expiry');
+});
+
+test('a very long document says it was cut', async () => {
+  const analysis = await analysed(
+    { 'a.txt': `Company name: Acme Ltd\n${`${'x'.repeat(400)}\n`.repeat(200)}` },
+    'Compare everything',
+    { CHUNK_CHARS: '1000' },
+  );
+  expect(analysis.notices.map((n) => n.code)).toContain('document_truncated');
+});
+
+test.each([';', '\t'])('a CSV separated by %j is read as columns', async (mark) => {
+  const analysis = await analysed({ 'a.csv': `Company${mark}Revenue\nAcme Ltd${mark}EUR 5\n` });
+  expect(analysis.facts.map((fact) => fact.value)).toEqual(['Acme Ltd', 'EUR 5']);
+});
+
 test('a document deleted while it is being analysed is explained', async () => {
   let release = () => {};
   const held = new Promise<void>((resolve) => {
     release = resolve;
   });
+  let entered = () => {};
+  const reached = new Promise<void>((resolve) => {
+    entered = resolve;
+  });
   const slow: AnalysisProvider = {
     ...mockProvider,
     async interpret(input, signal) {
+      entered();
       await held;
       return mockProvider.interpret(input, signal);
     },
@@ -194,6 +262,7 @@ test('a document deleted while it is being analysed is explained', async () => {
   const { accepted } = await app.upload({ 'a.txt': 'Company name: Acme Ltd\n' });
   const [id = ''] = accepted.map((document) => document.id);
   const running = app.stream('Compare everything', [id]);
+  await reached;
   await fetch(`${app.base}/documents/${id}`, { method: 'DELETE' });
   release();
   expect((await running).at(-1)).toMatchObject({

@@ -20,15 +20,13 @@ interface DocumentRow {
   ocr_confidence: number | null;
   created_at: string;
   segment_count: number;
-  character_count: number;
 }
 
-export type NewDocument = Omit<DocumentDetail, 'tag' | 'segmentCount' | 'characterCount'>;
+export type NewDocument = Omit<DocumentDetail, 'tag' | 'segmentCount'>;
 
 const SELECT = `
   SELECT d.*,
-    (SELECT count(*) FROM segments s WHERE s.document_id = d.id) AS segment_count,
-    (SELECT coalesce(sum(length(s.text)), 0) FROM segments s WHERE s.document_id = d.id) AS character_count
+    (SELECT count(*) FROM segments s WHERE s.document_id = d.id) AS segment_count
   FROM documents d`;
 
 /** 0 is A, 25 is Z, 26 is AA. */
@@ -121,7 +119,6 @@ export class DocumentStore {
       sha256: row.sha256,
       pageCount: row.page_count,
       segmentCount: row.segment_count,
-      characterCount: row.character_count,
       ocrConfidence: row.ocr_confidence,
       notices: this.#db.all<Notice>(
         'SELECT code, message, segment_ordinal AS segment FROM document_notices WHERE document_id = ? ORDER BY rowid',

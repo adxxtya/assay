@@ -17,6 +17,13 @@ export const extract = (
   timeoutMs: number,
 ): Promise<Extraction> => slots(() => extractInThread(format, bytes, timeoutMs));
 
+export const WORKER_OPTIONS = {
+  resourceLimits: { maxOldGenerationSizeMb: 512 },
+  // The parsers have no business seeing credentials.
+  env: {},
+  execArgv: [],
+};
+
 /**
  * Parses an untrusted file in its own thread with a memory ceiling and a
  * deadline. A timeout in the main thread could not interrupt a parser stuck in
@@ -31,10 +38,7 @@ function extractInThread(
     const input: WorkerInput = { format, bytes };
     const worker = new Worker(new URL('./worker.ts', import.meta.url), {
       workerData: input,
-      resourceLimits: { maxOldGenerationSizeMb: 512 },
-      // The parsers have no business seeing credentials.
-      env: {},
-      execArgv: [],
+      ...WORKER_OPTIONS,
     });
     const settle = (finish: () => void) => {
       clearTimeout(timer);
