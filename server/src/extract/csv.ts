@@ -15,7 +15,8 @@ export function extractCsv(bytes: Uint8Array): Extraction {
   const { text, notices } = decodeText(bytes);
   let rows: { record: string[]; info: { lines: number } }[];
   try {
-    rows = parse(text, {
+    // The parser counts a CRLF inside quotes as two lines, which would shift citations.
+    rows = parse(text.replace(/\r\n?/g, '\n'), {
       bom: true,
       delimiter: [',', ';', '\t'],
       info: true,

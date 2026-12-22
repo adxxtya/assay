@@ -83,6 +83,14 @@ function groupHolders(
   }
 
   const unnamed = holders.filter((holder) => holder.name === null);
+  if (groups.length === 0) {
+    if (unnamed.filter((holder) => holder.facts.length > 0).length > 1) {
+      assumptions.push(
+        'No document names a company, so all of them were taken to be about the same one.',
+      );
+    }
+    return unnamed.length > 0 ? [unnamed] : [];
+  }
   const only = groups.length === 1 ? groups[0] : undefined;
   for (const holder of unnamed) {
     if (only) {

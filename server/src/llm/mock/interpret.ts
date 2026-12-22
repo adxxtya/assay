@@ -39,7 +39,7 @@ function discrepancy(
   const tagOf = (fact: Fact) =>
     input.documents.find((document) => document.id === fact.citation.documentId)?.tag ?? '?';
   const stated = idsOf(row).flatMap((id) => facts.get(id) ?? []);
-  const byValue = Map.groupBy(stated, (fact) => fact.normalized);
+  const byValue = Map.groupBy(stated, (fact) => fact.value);
   const sides = [...byValue.values()].map((group) => {
     const tags = [...new Set(group.map(tagOf))];
     return `${tags.length > 1 ? 'Documents' : 'Document'} ${listOf(tags)} ${tags.length > 1 ? 'say' : 'says'} “${group[0]?.value}”`;

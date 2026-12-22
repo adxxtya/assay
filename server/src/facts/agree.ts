@@ -16,6 +16,10 @@ export function compareValues(a: Fact, b: Fact): Judgement {
     return { agreement: 'equivalent', note: 'Written differently, same value.' };
   }
   if (a.valueType === 'date') return { agreement: 'different', note: daysApart(a, b) };
+  if (a.valueType === 'percent') {
+    const gap = Math.abs(Number.parseFloat(a.normalized) - Number.parseFloat(b.normalized));
+    return { agreement: 'different', note: `${Number(gap.toFixed(4))} percentage points apart.` };
+  }
   if (a.valueType === 'identifier') return { agreement: 'different', note: identifierNote(a, b) };
   if (a.valueType === 'address' && isShorterForm(a.normalized, b.normalized)) {
     return { agreement: 'equivalent', note: 'One address is less complete than the other.' };

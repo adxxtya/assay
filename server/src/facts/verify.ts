@@ -126,7 +126,14 @@ function isWholeFigure(claim: Claim, quote: string): boolean {
   return false;
 }
 
-const squash = (text: string) => text.replace(/\s+/g, ' ').trim().toLowerCase();
+const squash = (text: string) => fold(text.replace(/\s+/g, ' ').trim());
+
+/** Lower case, except where that changes the length and would shift every offset. */
+const fold = (text: string) =>
+  text.replace(/./gsu, (character) => {
+    const lower = character.toLowerCase();
+    return lower.length === character.length ? lower : character;
+  });
 
 /** Whole-token containment, so "12" is not found inside "2012" or "1,200". */
 function contains(haystack: string, needle: string): boolean {
@@ -166,15 +173,13 @@ export function locateQuote(quote: string, window: Segment[]): Omit<Citation, 'd
         if (text === '' || text.endsWith(' ')) continue;
         text += ' ';
       } else {
-        // Some characters lengthen when lowered, which would shift every offset.
-        const lower = character.toLowerCase();
-        text += lower.length === 1 ? lower : character;
+        text += character;
       }
       origin.push({ segment, offset });
     }
   }
 
-  const at = text.indexOf(target);
+  const at = fold(text).indexOf(target);
   const start = origin[at];
   const end = origin[at + target.length - 1];
   // The quote has to begin on the line that was cited.

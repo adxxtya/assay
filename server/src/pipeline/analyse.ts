@@ -71,6 +71,8 @@ export async function analyse(
     ? makeUnfaithful(dependencies.provider)
     : dependencies.provider;
   const documents = loadDocuments(request.documentIds, dependencies.documents);
+  // Names and kinds only. The planning and interpreting calls never see document text.
+  const labels = documents.map(({ id, tag, name, kind }) => ({ id, tag, name, kind }));
   const { instruction } = request;
   const started = performance.now();
   const usage = { inputTokens: 0, outputTokens: 0, calls: 0 };
@@ -105,7 +107,7 @@ export async function analyse(
   stage('plan', 'running', 'Reading the instruction');
   const plan: AnalysisPlan = parseReply(
     planSchema,
-    await track(provider.plan({ instruction, documents }, signal)),
+    await track(provider.plan({ instruction, documents: labels }, signal)),
   );
   stage('plan', 'done', plan.reading);
   if (plan.declined) {
@@ -198,7 +200,7 @@ export async function analyse(
         interpretationSchema,
         await track(
           provider.interpret(
-            { instruction, plan, documents, subjects, facts, comparison: rows },
+            { instruction, plan, documents: labels, subjects, facts, comparison: rows },
             signal,
           ),
         ),
