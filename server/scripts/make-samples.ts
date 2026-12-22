@@ -13,10 +13,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../s
 const FIXED_DATE = new Date('2026-01-01T00:00:00Z');
 
 type Block =
-  | { heading: string }
-  | { pairs: [string, string][] }
-  | { table: string[][] }
-  | { prose: string };
+  { heading: string } | { pairs: [string, string][] } | { table: string[][] } | { prose: string };
 
 function save(name: string, content: Uint8Array | string): void {
   const file = path.join(root, name);
@@ -124,46 +121,50 @@ function licenceImage(): Uint8Array {
 async function onboardingPack(): Promise<void> {
   save(
     'onboarding/application-form.pdf',
-    await pdf('Business Account Application Form', 'Synthetic document. No real company or person.', [
-      { heading: 'Section 1: The business' },
-      {
-        pairs: [
-          ['Company name', 'Marlowe & Finch Trading Limited'],
-          ['Registration number', 'IE 604417'],
-          ['Registered address', '14 Quay Street, Galway, H91 X2P7'],
-          ['Date of incorporation', '12 May 2017'],
-          ['Tax registration number', ''],
-          ['Number of employees', '38'],
-        ],
-      },
-      { heading: 'Section 2: Licence' },
-      {
-        pairs: [
-          ['Licence number', 'TL-2024-08871'],
-          ['Licence expiry date', '28 February 2027'],
-        ],
-      },
-      { heading: 'Section 3: Finances' },
-      {
-        pairs: [
-          ['Annual revenue (FY2025)', 'EUR 4,850,000'],
-          ['Net profit (FY2025)', 'EUR 412,000'],
-          ['Requested facility', 'EUR 750,000'],
-        ],
-      },
-      { heading: 'Section 4: Contact and declaration' },
-      {
-        pairs: [
-          ['Contact name', 'Orla Devane'],
-          ['Contact email', 'orla.devane@marlowefinch.example'],
-          ['Contact phone', 'To be confirmed'],
-        ],
-      },
-      {
-        prose:
-          'The applicant must notify the bank of any change to the information in this form within 14 days of the change taking effect.',
-      },
-    ]),
+    await pdf(
+      'Business Account Application Form',
+      'Synthetic document. No real company or person.',
+      [
+        { heading: 'Section 1: The business' },
+        {
+          pairs: [
+            ['Company name', 'Marlowe & Finch Trading Limited'],
+            ['Registration number', 'IE 604417'],
+            ['Registered address', '14 Quay Street, Galway, H91 X2P7'],
+            ['Date of incorporation', '12 May 2017'],
+            ['Tax registration number', ''],
+            ['Number of employees', '38'],
+          ],
+        },
+        { heading: 'Section 2: Licence' },
+        {
+          pairs: [
+            ['Licence number', 'TL-2024-08871'],
+            ['Licence expiry date', '28 February 2027'],
+          ],
+        },
+        { heading: 'Section 3: Finances' },
+        {
+          pairs: [
+            ['Annual revenue (FY2025)', 'EUR 4,850,000'],
+            ['Net profit (FY2025)', 'EUR 412,000'],
+            ['Requested facility', 'EUR 750,000'],
+          ],
+        },
+        { heading: 'Section 4: Contact and declaration' },
+        {
+          pairs: [
+            ['Contact name', 'Orla Devane'],
+            ['Contact email', 'orla.devane@marlowefinch.example'],
+            ['Contact phone', 'To be confirmed'],
+          ],
+        },
+        {
+          prose:
+            'The applicant must notify the bank of any change to the information in this form within 14 days of the change taking effect.',
+        },
+      ],
+    ),
   );
   save('onboarding/trade-licence.png', licenceImage());
   save(
@@ -208,7 +209,12 @@ async function peerCompanies(): Promise<void> {
   save(
     'companies/alder-freight.pdf',
     await pdf('Alder Freight plc', 'Summary of annual results. Synthetic document.', [
-      { pairs: [['Company name', 'Alder Freight plc'], ['Reporting currency', 'EUR']] },
+      {
+        pairs: [
+          ['Company name', 'Alder Freight plc'],
+          ['Reporting currency', 'EUR'],
+        ],
+      },
       {
         table: [
           ['Item', 'FY2025', 'FY2024'],
@@ -256,16 +262,46 @@ The company does not publish a cash figure in this note.
 }
 
 const CLAUSES: [string, string][] = [
-  ['Definitions', 'Words in this agreement have their ordinary meaning unless the context requires otherwise. Headings are for convenience only.'],
-  ['The facility', 'The Lender makes available a term loan on the terms of this agreement. The Borrower shall apply the loan only towards the purchase of delivery vehicles.'],
-  ['Repayment', 'The Borrower shall repay the loan in 20 equal quarterly instalments, the first falling due on 30 June 2026.'],
-  ['Interest', 'Interest accrues daily on the outstanding balance and is payable quarterly in arrears.'],
-  ['Information', 'The Borrower must deliver audited financial statements to the Lender within 120 days of each financial year end.'],
-  ['Insurance', 'The Borrower shall keep the vehicles insured for their full replacement value and must provide evidence of cover on request.'],
-  ['Financial covenant', 'The Borrower undertakes to maintain a debt service cover ratio of at least 1.25 on each test date.'],
-  ['Negative pledge', 'The Borrower shall not create security over the vehicles without the prior written consent of the Lender.'],
-  ['Events of default', 'Failure to pay any amount within 5 business days of its due date is an event of default.'],
-  ['Notices', 'A notice under this agreement must be given in writing and takes effect on receipt.'],
+  [
+    'Definitions',
+    'Words in this agreement have their ordinary meaning unless the context requires otherwise. Headings are for convenience only.',
+  ],
+  [
+    'The facility',
+    'The Lender makes available a term loan on the terms of this agreement. The Borrower shall apply the loan only towards the purchase of delivery vehicles.',
+  ],
+  [
+    'Repayment',
+    'The Borrower shall repay the loan in 20 equal quarterly instalments, the first falling due on 30 June 2026.',
+  ],
+  [
+    'Interest',
+    'Interest accrues daily on the outstanding balance and is payable quarterly in arrears.',
+  ],
+  [
+    'Information',
+    'The Borrower must deliver audited financial statements to the Lender within 120 days of each financial year end.',
+  ],
+  [
+    'Insurance',
+    'The Borrower shall keep the vehicles insured for their full replacement value and must provide evidence of cover on request.',
+  ],
+  [
+    'Financial covenant',
+    'The Borrower undertakes to maintain a debt service cover ratio of at least 1.25 on each test date.',
+  ],
+  [
+    'Negative pledge',
+    'The Borrower shall not create security over the vehicles without the prior written consent of the Lender.',
+  ],
+  [
+    'Events of default',
+    'Failure to pay any amount within 5 business days of its due date is an event of default.',
+  ],
+  [
+    'Notices',
+    'A notice under this agreement must be given in writing and takes effect on receipt.',
+  ],
 ];
 
 async function facilityPack(): Promise<void> {
@@ -317,7 +353,10 @@ quarter end. All other terms are unchanged.
 function awkwardFiles(): void {
   save('awkward/empty.txt', '');
   save('awkward/not-really-a.pdf', 'MZ This is plain text that has been given a PDF name.\n');
-  save('awkward/damaged.pdf', '%PDF-1.7\n1 0 obj << /Type /Catalog /Pages 9 0 R >>\ntruncated here');
+  save(
+    'awkward/damaged.pdf',
+    '%PDF-1.7\n1 0 obj << /Type /Catalog /Pages 9 0 R >>\ntruncated here',
+  );
   save('awkward/unclosed-quote.csv', 'Item,FY2025\nRevenue,"4,850,000\n');
   save('awkward/unsupported.docx', 'PK placeholder');
   save(
@@ -338,6 +377,8 @@ awkwardFiles();
 const blank = await PDFDocument.create();
 blank.setCreationDate(FIXED_DATE);
 blank.setModificationDate(FIXED_DATE);
-blank.addPage([595, 842]).drawRectangle({ x: 80, y: 400, width: 400, height: 200, color: rgb(0.8, 0.8, 0.8) });
+blank
+  .addPage([595, 842])
+  .drawRectangle({ x: 80, y: 400, width: 400, height: 200, color: rgb(0.8, 0.8, 0.8) });
 save('awkward/scan-without-text.pdf', await blank.save());
 console.log(`Samples written to ${root}`);

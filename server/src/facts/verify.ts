@@ -1,5 +1,6 @@
 import type { CheckResult, Citation, Segment, ValueType } from '@assay/shared';
-import { normalise } from './normalise.ts';
+import { fieldById, fieldByName } from './catalogue.ts';
+import { normalise, parseAmount } from './normalise.ts';
 
 /** What a provider says it found. Untrusted until every check here passes. */
 export interface Claim {
@@ -32,16 +33,48 @@ export function verify(
     ? locateQuote(claim.quote, segments.slice(index, index + MAX_QUOTE_SEGMENTS))
     : null;
   const quote = squash(claim.quote);
-  const labelStated = claim.label === null || contains(quote, claim.label);
   const documentText = () => squash(segments.map((segment) => segment.text).join(' '));
 
   const checks: CheckResult[] = [
-    result('source_exists', source, 'The cited line exists.', `Line ${claim.segment} is not in this document.`),
-    result('quote_verbatim', location !== null, 'The quote is in the document word for word.', 'These words are not at the cited place in the document.'),
-    result('value_in_quote', contains(quote, claim.value), 'The value is inside the quote.', 'The value is not in the words quoted to support it.'),
-    result('label_in_quote', labelStated, claim.label === null ? 'No label was claimed; the field was inferred.' : 'The quote names the field.', `The quote does not say "${claim.label}".`),
-    result('period_in_source', claim.period === null || contains(documentText(), claim.period), claim.period === null ? 'No period was claimed.' : 'The period is in the document.', `"${claim.period}" is not in the document.`),
-    result('type_valid', normalise(claim.type, claim.value) !== null, `The value is a valid ${claim.type}.`, `The value is not a valid ${claim.type}.`),
+    result(
+      'source_exists',
+      source,
+      'The cited line exists.',
+      `Line ${claim.segment} is not in this document.`,
+    ),
+    result(
+      'quote_verbatim',
+      location !== null,
+      'The quote is in the document word for word.',
+      'These words are not at the cited place in the document.',
+    ),
+    result(
+      'value_in_quote',
+      contains(quote, claim.value) && isWholeFigure(claim, quote),
+      'The value is inside the quote.',
+      'The value is not what the quoted words say.',
+    ),
+    labelCheck(claim, quote),
+    result(
+      'period_in_source',
+      claim.period === null || contains(documentText(), claim.period),
+      claim.period === null ? 'No period was claimed.' : 'The period is in the document.',
+      `"${claim.period}" is not in the document.`,
+    ),
+    result(
+      'entity_in_source',
+      claim.entity === null || contains(documentText(), claim.entity),
+      claim.entity === null
+        ? 'No separate company was claimed.'
+        : 'The company is named in the document.',
+      `"${claim.entity}" is not named in the document.`,
+    ),
+    result(
+      'type_valid',
+      normalise(claim.type, claim.value) !== null,
+      `The value is a valid ${claim.type}.`,
+      `The value is not a valid ${claim.type}.`,
+    ),
   ];
   const passed = checks.every((check) => check.passed);
   return { checks, citation: passed && location ? { documentId, ...location } : null };
@@ -52,6 +85,46 @@ const result = (id: CheckResult['id'], passed: boolean, yes: string, no: string)
   passed,
   detail: passed ? yes : no,
 });
+
+/** The label has to be quoted, and has to mean the field it is offered for. */
+function labelCheck(claim: Claim, quote: string): CheckResult {
+  if (claim.label === null) {
+    return result('label_in_quote', true, 'No label was claimed; the field was inferred.', '');
+  }
+  const meaning = fieldByName(claim.label);
+  if (meaning && fieldById(claim.field) && meaning.id !== claim.field) {
+    return result(
+      'label_in_quote',
+      false,
+      '',
+      `"${claim.label}" is not a name for ${fieldById(claim.field)?.label.toLowerCase()}.`,
+    );
+  }
+  return result(
+    'label_in_quote',
+    contains(quote, claim.label),
+    'The quote names the field.',
+    `The quote does not say "${claim.label}".`,
+  );
+}
+
+/**
+ * "4.6" is inside "4.6 million", and "420,000" is inside "(420,000)", but
+ * neither is the figure. The sign and scale around the value must not change it.
+ */
+function isWholeFigure(claim: Claim, quote: string): boolean {
+  if (claim.type !== 'money' && claim.type !== 'number') return true;
+  const claimed = parseAmount(claim.value)?.amount;
+  const target = squash(claim.value);
+  for (let at = quote.indexOf(target); at >= 0; at = quote.indexOf(target, at + 1)) {
+    const before = /[-−(]\s*(?:[a-z]{3}|[€£$₹])?\s*$/.exec(quote.slice(0, at))?.[0] ?? '';
+    const after =
+      /^\s*(?:thousand|million|billion|mn|bn|[kmb])\b/.exec(quote.slice(at + target.length))?.[0] ??
+      '';
+    if (parseAmount(before + target + after)?.amount === claimed) return true;
+  }
+  return false;
+}
 
 const squash = (text: string) => text.replace(/\s+/g, ' ').trim().toLowerCase();
 
@@ -75,10 +148,7 @@ function isBoundary(text: string, at: number): boolean {
 }
 
 /** Finds the quote ignoring case and spacing, then maps it back to exact offsets. */
-export function locateQuote(
-  quote: string,
-  window: Segment[],
-): Omit<Citation, 'documentId'> | null {
+export function locateQuote(quote: string, window: Segment[]): Omit<Citation, 'documentId'> | null {
   const target = squash(quote);
   const first = window[0];
   if (target === '' || !first) return null;
@@ -111,8 +181,7 @@ export function locateQuote(
   if (at < 0 || !start || !end || start.segment !== first) return null;
 
   const touched = window.filter(
-    (segment) =>
-      segment.ordinal >= start.segment.ordinal && segment.ordinal <= end.segment.ordinal,
+    (segment) => segment.ordinal >= start.segment.ordinal && segment.ordinal <= end.segment.ordinal,
   );
   const spans = touched.map((segment) => ({
     ordinal: segment.ordinal,

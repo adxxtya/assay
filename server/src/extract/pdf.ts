@@ -1,6 +1,6 @@
 import { getDocumentProxy } from 'unpdf';
 import { RejectedFile } from '../errors.ts';
-import { type Extraction, toSegments } from './types.ts';
+import { assertReasonableOutput, type Extraction, toSegments } from './types.ts';
 
 const MAX_PAGES = 200;
 
@@ -25,6 +25,7 @@ export async function extractPdf(bytes: Uint8Array): Promise<Extraction> {
 
   const lines: { page: number; line: number; text: string }[] = [];
   const emptyPages: number[] = [];
+  let characters = 0;
   for (let page = 1; page <= Math.min(pdf.numPages, MAX_PAGES); page++) {
     const content = await (await pdf.getPage(page)).getTextContent();
     const runs = content.items.flatMap((item): TextRun[] =>
@@ -42,6 +43,8 @@ export async function extractPdf(bytes: Uint8Array): Promise<Extraction> {
     );
     if (runs.length === 0) emptyPages.push(page);
     layoutLines(runs).forEach((text, index) => {
+      characters += text.length;
+      assertReasonableOutput(characters);
       lines.push({ page, line: index + 1, text });
     });
   }

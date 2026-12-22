@@ -119,6 +119,7 @@ export const CHECK_IDS = [
   'value_in_quote',
   'label_in_quote',
   'period_in_source',
+  'entity_in_source',
   'type_valid',
 ] as const;
 export type CheckId = (typeof CHECK_IDS)[number];
@@ -175,7 +176,7 @@ export type Severity = 'high' | 'medium' | 'low' | 'info';
 /** Interpretation. Always generated, always tied to facts that were not. */
 export interface Finding {
   id: string;
-  kind: 'discrepancy' | 'observation' | 'obligation' | 'gap';
+  kind: 'discrepancy' | 'observation' | 'obligation';
   severity: Severity;
   title: string;
   explanation: string;

@@ -1,6 +1,6 @@
 import type { Notice } from '@assay/shared';
 import { hasUtf16Mark } from '../intake/validate.ts';
-import { type Extraction, toSegments } from './types.ts';
+import { assertReasonableOutput, type Extraction, toSegments } from './types.ts';
 
 export function decodeText(bytes: Uint8Array): { text: string; notices: Notice[] } {
   if (hasUtf16Mark(bytes)) {
@@ -25,6 +25,7 @@ export function decodeText(bytes: Uint8Array): { text: string; notices: Notice[]
 
 export function extractText(bytes: Uint8Array): Extraction {
   const { text, notices } = decodeText(bytes);
+  assertReasonableOutput(text.length);
   const lines = text.split(/\r\n|\r|\n/);
   return {
     segments: toSegments(lines.map((line, index) => ({ page: null, line: index + 1, text: line }))),

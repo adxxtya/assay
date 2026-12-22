@@ -13,13 +13,10 @@ export interface WorkerInput {
 }
 
 export type WorkerOutput =
-  | { ok: true; extraction: Extraction }
-  | { ok: false; code: string; message: string };
+  { ok: true; extraction: Extraction } | { ok: false; code: string; message: string };
 
-const extractors: Record<
-  DocumentFormat,
-  (bytes: Uint8Array) => Extraction | Promise<Extraction>
-> = { pdf: extractPdf, text: extractText, csv: extractCsv, image: extractImage };
+const extractors: Record<DocumentFormat, (bytes: Uint8Array) => Extraction | Promise<Extraction>> =
+  { pdf: extractPdf, text: extractText, csv: extractCsv, image: extractImage };
 
 async function run({ format, bytes }: WorkerInput): Promise<WorkerOutput> {
   try {

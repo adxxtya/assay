@@ -4,8 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "node --env-file-if-exists=../.env --watch-path=src --watch-path=../shared/src src/index.ts",
-    "start": "node --env-file-if-exists=../.env src/index.ts",
+    "dev": "node --disable-warning=ExperimentalWarning --env-file-if-exists=../.env --watch-path=src --watch-path=../shared/src src/index.ts",
+    "start": "node --disable-warning=ExperimentalWarning --env-file-if-exists=../.env src/index.ts",
     "typecheck": "tsc -p .",
     "test": "vitest run",
     "samples": "node scripts/make-samples.ts",

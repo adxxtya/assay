@@ -1,10 +1,11 @@
 import { parse } from 'csv-parse/sync';
 import { RejectedFile } from '../errors.ts';
 import { decodeText } from './text.ts';
-import { type Extraction, toSegments } from './types.ts';
+import { assertReasonableOutput, type Extraction, toSegments } from './types.ts';
 
 /** Between cells in the readable form of a row. */
 export const CELL_SEPARATOR = ' | ';
+const MAX_HEADING = 120;
 
 /**
  * Each row becomes one segment that repeats its column headings, so a row
@@ -32,14 +33,22 @@ export function extractCsv(bytes: Uint8Array): Extraction {
   const [header, ...body] = rows;
   if (!header) throw new RejectedFile('no_content', 'This CSV has no rows.');
 
-  const headings = header.record.map((cell, index) => cell || `Column ${index + 1}`);
-  const lines = body.map((row) => ({
-    page: null,
-    line: row.info.lines,
-    text: row.record
-      .map((cell, index) => `${headings[index] ?? `Column ${index + 1}`}: ${cell.replace(/\s+/g, ' ')}`)
-      .join(CELL_SEPARATOR),
-  }));
+  const headings = header.record.map(
+    (cell, index) => cell.slice(0, MAX_HEADING) || `Column ${index + 1}`,
+  );
+  let characters = 0;
+  const lines = body.map((row) => {
+    const text = row.record
+      .map(
+        (cell, index) =>
+          `${headings[index] ?? `Column ${index + 1}`}: ${cell.replace(/\s+/g, ' ')}`,
+      )
+      .join(CELL_SEPARATOR);
+    // Checked as it grows: headings repeat on every row, so output outruns input.
+    characters += text.length;
+    assertReasonableOutput(characters);
+    return { page: null, line: row.info.lines, text };
+  });
   const heading = { page: null, line: header.info.lines, text: headings.join(CELL_SEPARATOR) };
   return {
     segments: toSegments([heading, ...lines]),

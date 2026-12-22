@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { ACCEPTED_EXTENSIONS, type DocumentFormat, LIMITS } from '@assay/shared';
+import { type ACCEPTED_EXTENSIONS, type DocumentFormat, LIMITS } from '@assay/shared';
 import { RejectedFile } from '../errors.ts';
 
 const FORMAT_BY_EXTENSION: Record<(typeof ACCEPTED_EXTENSIONS)[number], DocumentFormat> = {
@@ -87,17 +87,28 @@ function assertReasonableImage(bytes: Uint8Array): void {
 export function imageSize(bytes: Uint8Array): { width: number; height: number } | null {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   if (isPng(bytes)) {
-    return bytes.length < 24 ? null : { width: view.getUint32(16), height: view.getUint32(20) };
+    const startsWithHeader =
+      bytes.length >= 24 && view.getUint32(8) === 13 && view.getUint32(12) === 0x49484452;
+    return startsWithHeader ? { width: view.getUint32(16), height: view.getUint32(20) } : null;
   }
+  // Anything irregular returns null and is refused, so a decoder can never
+  // find a larger size than the one measured here.
   let offset = 2;
   while (offset + 9 < bytes.length) {
     if (bytes[offset] !== 0xff) return null;
     const marker = bytes[offset + 1] ?? 0;
+    if (marker === 0xff) {
+      offset += 1;
+      continue;
+    }
+    if (marker < 0xc0 || (marker >= 0xd0 && marker <= 0xda)) return null;
     const isFrame = marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker);
     if (isFrame) {
       return { height: view.getUint16(offset + 5), width: view.getUint16(offset + 7) };
     }
-    offset += 2 + view.getUint16(offset + 2);
+    const length = view.getUint16(offset + 2);
+    if (length < 2) return null;
+    offset += 2 + length;
   }
   return null;
 }

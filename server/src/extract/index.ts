@@ -1,15 +1,28 @@
 import { Worker } from 'node:worker_threads';
 import type { DocumentFormat } from '@assay/shared';
 import { RejectedFile } from '../errors.ts';
+import { createLimiter } from '../limiter.ts';
 import type { Extraction } from './types.ts';
 import type { WorkerInput, WorkerOutput } from './worker.ts';
+
+/**
+ * The heap limit below does not cover WebAssembly memory, which OCR and image
+ * decoding use, so the number of parsers running at once is bounded too.
+ */
+const slots = createLimiter(2);
+
+export const extract = (
+  format: DocumentFormat,
+  bytes: Uint8Array,
+  timeoutMs: number,
+): Promise<Extraction> => slots(() => extractInThread(format, bytes, timeoutMs));
 
 /**
  * Parses an untrusted file in its own thread with a memory ceiling and a
  * deadline. A timeout in the main thread could not interrupt a parser stuck in
  * a loop; terminating its thread can.
  */
-export function extract(
+function extractInThread(
   format: DocumentFormat,
   bytes: Uint8Array,
   timeoutMs: number,
