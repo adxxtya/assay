@@ -88,7 +88,21 @@
 }
 
 .samples li + li {
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--line-soft);
+}
+
+.welcome .samples {
+  border-radius: 10px;
+  background: var(--paper);
+  overflow: hidden;
+}
+
+.welcome .samples button {
+  padding-inline: 1.25rem;
+}
+
+.welcome .samples button:hover {
+  background: #f5f7f9;
 }
 
 .samples button {
@@ -111,7 +125,7 @@
 }
 
 .welcome h2 {
-  margin-bottom: 0.25rem;
+  margin-bottom: 0.75rem;
   font-size: var(--lead);
 }
 
@@ -193,9 +207,18 @@
   font-size: var(--small);
 }
 
-.library > .text-button {
+.library-actions {
+  display: flex;
+  justify-content: space-between;
   margin: 0.625rem 0;
+}
+
+.library-actions .text-button {
   padding: 0;
+}
+
+.narrow-only {
+  display: none;
 }
 
 .refusals {
@@ -311,16 +334,37 @@
   align-items: baseline;
 }
 
+.progress > li::before {
+  content: "";
+  align-self: center;
+  width: 0.75rem;
+  height: 0.75rem;
+  border: 2px solid var(--line);
+  border-radius: 50%;
+}
+
 .progress > li[data-state="waiting"] {
-  color: #75818c;
+  color: var(--ink-soft);
 }
 
 .progress > li[data-state="running"] .progress-name {
-  background: var(--mark);
+  font-weight: 650;
 }
 
-.progress > li[data-state="done"] .progress-name {
-  font-weight: 650;
+.progress > li[data-state="running"]::before {
+  border-color: var(--ink) var(--line) var(--line);
+  animation: turn 800ms linear infinite;
+}
+
+.progress > li[data-state="done"]::before {
+  border-color: var(--ink);
+  background: var(--ink);
+}
+
+@keyframes turn {
+  to {
+    rotate: 1turn;
+  }
 }
 
 .progress [data-state="failed"] {
@@ -472,16 +516,23 @@
     display: grid;
   }
 
+  /* A sheet from below, so the value that was clicked can stay in view above it. */
   .source {
     position: fixed;
     z-index: 10;
-    top: 0;
-    right: 0;
-    width: min(32rem, 100vw);
-    height: 100dvh;
-    border-left: 1px solid var(--line);
+    inset: auto 0 0;
+    height: 50dvh;
+    border-top: 1px solid var(--ink);
     border-radius: 0;
-    box-shadow: -1rem 0 3rem rgb(23 34 46 / 18%);
+    box-shadow: 0 -1rem 3rem rgb(23 34 46 / 18%);
+  }
+
+  .app[data-source="open"] {
+    padding-bottom: 50dvh;
+  }
+
+  .app[data-source="open"] :is(.quoted, .evidence button) {
+    scroll-margin-bottom: calc(50dvh + 2rem);
   }
 }
 
@@ -495,6 +546,18 @@
   .side {
     position: static;
     max-height: none;
+  }
+
+  .narrow-only {
+    display: inline;
+  }
+
+  .document-list[data-listed="false"] {
+    display: none;
+  }
+
+  .refusals dl > div {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .masthead {

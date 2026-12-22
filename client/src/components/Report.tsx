@@ -20,7 +20,9 @@ export function Report({
     const { reason, suggestions } = analysis.plan.declined;
     return (
       <article className="report declined" aria-labelledby="report-title">
-        <h2 id="report-title">The documents cannot answer this</h2>
+        <h2 id="report-title" tabIndex={-1}>
+          The documents cannot answer this
+        </h2>
         <p className="asked">You asked: {analysis.instruction}</p>
         <p>{reason}</p>
         <h3>These would work</h3>
@@ -44,8 +46,19 @@ export function Report({
   return (
     <article className="report" aria-labelledby="report-title">
       <header className="report-head">
-        <h2 id="report-title">{headline(analysis, conflicts)}</h2>
+        <h2 id="report-title" tabIndex={-1}>
+          {headline(analysis, conflicts)}
+        </h2>
         <p className="asked">{analysis.instruction}</p>
+        {analysis.stressTest && (
+          <p className="stress">
+            Stress test: false claims were planted on purpose.{' '}
+            <a href="#checks">{count(analysis.rejected.length, 'claim')} rejected</a>
+            {analysis.droppedFindings > 0 &&
+              ` and ${count(analysis.droppedFindings, 'finding')} removed`}
+            . None of them is used below.
+          </p>
+        )}
         <CopyButtons analysis={analysis} />
       </header>
       {analysis.notices.map((notice) => (

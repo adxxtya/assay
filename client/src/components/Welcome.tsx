@@ -47,7 +47,7 @@ export function Welcome({
         </p>
       </DropZone>
       <section aria-labelledby="samples-title">
-        <h2 id="samples-title">Or try an invented set</h2>
+        <h2 id="samples-title">Or try a set of made-up documents</h2>
         <Samples samples={samples} busy={busy} onLoad={onLoad} />
       </section>
     </div>

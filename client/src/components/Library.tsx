@@ -18,6 +18,7 @@ interface LibraryProps {
 
 export function Library(props: LibraryProps) {
   const { documents, selected, busy } = props;
+  const [listed, setListed] = useState(true);
   const all = selected.size === documents.length;
   return (
     <section className="library" aria-labelledby="library-title">
@@ -28,10 +29,20 @@ export function Library(props: LibraryProps) {
         </p>
       </div>
       <DropZone compact busy={busy} onFiles={props.onUpload} />
-      <button type="button" className="text-button quiet" onClick={() => props.onSelectAll(!all)}>
-        {all ? 'Select none' : 'Select all'}
-      </button>
-      <ul className="document-list">
+      <div className="library-actions">
+        <button type="button" className="text-button quiet" onClick={() => props.onSelectAll(!all)}>
+          {all ? 'Select none' : 'Select all'}
+        </button>
+        <button
+          type="button"
+          className="text-button quiet narrow-only"
+          aria-expanded={listed}
+          onClick={() => setListed(!listed)}
+        >
+          {listed ? 'Hide list' : 'Show list'}
+        </button>
+      </div>
+      <ul className="document-list" data-listed={listed}>
         {documents.map((document) => (
           <LibraryItem key={document.id} document={document} {...props} />
         ))}
@@ -63,7 +74,12 @@ function LibraryItem({
       />
       <Tag letter={document.tag} />
       <div className="document-body">
-        <button type="button" className="document-name" onClick={() => onOpen(document.id, null)}>
+        <button
+          type="button"
+          className="document-name clamp"
+          title={document.name}
+          onClick={() => onOpen(document.id, null)}
+        >
           {document.name}
         </button>
         <p className="quiet">{facts.join(', ')}</p>

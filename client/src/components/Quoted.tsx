@@ -1,7 +1,10 @@
 import type { Citation } from '@assay/shared';
-import type { ReactNode } from 'react';
+import { createContext, type ReactNode, useContext } from 'react';
 
 export type OpenSource = (documentId: string, citation: Citation | null) => void;
+
+/** The citation whose source is on screen, so the value it belongs to can say so. */
+export const OpenCitation = createContext<Citation | null>(null);
 
 /** Text lifted from a document. Highlighted, and opens the place it came from. */
 export function Quoted({
@@ -15,10 +18,12 @@ export function Quoted({
   onOpen: OpenSource;
   children: ReactNode;
 }) {
+  const open = useContext(OpenCitation) === citation;
   return (
     <button
       type="button"
       className="quoted"
+      aria-current={open || undefined}
       onClick={() => onOpen(citation.documentId, citation)}
       title={`Document ${letter}, ${citation.locator}`}
     >
@@ -40,6 +45,7 @@ export function Evidence({
   letterOf: (documentId: string) => string;
   onOpen: OpenSource;
 }) {
+  const open = useContext(OpenCitation);
   const oneField = new Set(citations.map(({ label }) => label)).size === 1;
   return (
     <ul className="evidence" aria-label="Sources">
@@ -47,6 +53,7 @@ export function Evidence({
         <li key={id}>
           <button
             type="button"
+            aria-current={open === citation || undefined}
             onClick={() => onOpen(citation.documentId, citation)}
             title={citation.quote}
           >

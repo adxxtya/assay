@@ -1,7 +1,7 @@
-import type { Analysis } from '@assay/shared';
+import type { Analysis, Fact } from '@assay/shared';
 import { Fragment, useState } from 'react';
-import { isShared, type TableRow, toTable } from '../lib/table.ts';
-import { CATEGORIES, VERDICTS } from '../lib/words.ts';
+import { isShared, outcome, type TableRow, toTable } from '../lib/table.ts';
+import { CATEGORIES } from '../lib/words.ts';
 import { type OpenSource, Quoted } from './Quoted.tsx';
 import { Tag } from './Tag.tsx';
 
@@ -64,7 +64,7 @@ export function ComparisonTable({ analysis, onOpen }: { analysis: Analysis; onOp
       ) : (
         // biome-ignore lint/a11y/noNoninteractiveTabindex: a wide table scrolls, and needs to by keyboard too.
         <section className="table-scroll" aria-label="Comparison table" tabIndex={0}>
-          <table>
+          <table className={analysis.documents.length > 5 ? 'many' : undefined}>
             <thead>
               <tr>
                 <th scope="col">Field</th>
@@ -72,7 +72,9 @@ export function ComparisonTable({ analysis, onOpen }: { analysis: Analysis; onOp
                   <th scope="col" key={document.id}>
                     <span className="column-head">
                       <Tag letter={document.tag} />
-                      <span>{document.name}</span>
+                      <span className="clamp" title={document.name}>
+                        {document.name}
+                      </span>
                     </span>
                   </th>
                 ))}
@@ -108,6 +110,17 @@ export function ComparisonTable({ analysis, onOpen }: { analysis: Analysis; onOp
   );
 }
 
+/** Set when an amount has no currency of its own but its document states one. */
+const assumedCurrencies = (facts: Fact[]) => [
+  ...new Set(
+    facts.flatMap((fact) => {
+      const currency = fact.normalized.split(' ')[0] ?? '?';
+      const stated = /[A-Z]{3}|[€£$₹]/.test(fact.value);
+      return fact.valueType === 'money' && !stated && currency !== '?' ? [currency] : [];
+    }),
+  ),
+];
+
 function Row({
   row,
   judged,
@@ -121,15 +134,25 @@ function Row({
 }) {
   const letterOf = (id: string) =>
     analysis.documents.find((document) => document.id === id)?.tag ?? '?';
-  const apart = analysis.subjects.length > 1 && row.verdict === 'single' && isShared(row);
   const failed = new Set(
     analysis.documents.filter((document) => document.failed).map((document) => document.id),
+  );
+  const verdict = (
+    <>
+      <span className="verdict-name">{outcome(analysis, row)}</span>
+      {row.notes.map((note) => (
+        <span key={note} className="quiet">
+          {note}
+        </span>
+      ))}
+    </>
   );
   return (
     <tr data-verdict={row.verdict}>
       <th scope="row">
         {row.label}
         {row.period && <span className="quiet"> {row.period}</span>}
+        {judged && <span className="verdict inline">{verdict}</span>}
       </th>
       {row.cells.map((cell) => {
         const gap = analysis.missing.find(
@@ -147,6 +170,11 @@ function Row({
                 {fact.value}
               </Quoted>
             ))}
+            {assumedCurrencies(cell.facts).map((currency) => (
+              <span key={currency} className="quiet assumed">
+                {currency}, from elsewhere in the document
+              </span>
+            ))}
             {cell.facts.length === 0 && (
               <span className="absent">
                 {failed.has(cell.documentId)
@@ -159,18 +187,7 @@ function Row({
           </td>
         );
       })}
-      {judged && (
-        <td className="verdict">
-          <span className="verdict-name">
-            {apart ? 'Different companies' : VERDICTS[row.verdict]}
-          </span>
-          {row.notes.map((note) => (
-            <span key={note} className="quiet">
-              {note}
-            </span>
-          ))}
-        </td>
-      )}
+      {judged && <td className="verdict">{verdict}</td>}
     </tr>
   );
 }

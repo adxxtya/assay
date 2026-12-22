@@ -13,6 +13,8 @@ export function Composer({
   stressTest,
   selectedCount,
   running,
+  loading,
+  showExamples,
   onInstruction,
   onStressTest,
   onRun,
@@ -22,13 +24,17 @@ export function Composer({
   stressTest: boolean;
   selectedCount: number;
   running: boolean;
+  /** Files are still being read, so the selection is about to change. */
+  loading: boolean;
+  showExamples: boolean;
   onInstruction: (text: string) => void;
   onStressTest: (on: boolean) => void;
   onRun: () => void;
   onStop: () => void;
 }) {
   const tooMany = selectedCount > LIMITS.maxDocumentsPerAnalysis;
-  const ready = instruction.trim().length >= 3 && selectedCount > 0 && !tooMany && !running;
+  const ready =
+    instruction.trim().length >= 3 && selectedCount > 0 && !tooMany && !running && !loading;
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (ready) onRun();
@@ -65,23 +71,27 @@ export function Composer({
           </button>
         ) : (
           <button type="submit" className="button primary" disabled={!ready}>
-            {selectedCount === 0
-              ? 'Select a document first'
-              : tooMany
-                ? `Select ${LIMITS.maxDocumentsPerAnalysis} at most`
-                : `Analyse ${selectedCount} document${selectedCount === 1 ? '' : 's'}`}
+            {loading
+              ? 'Reading files…'
+              : selectedCount === 0
+                ? 'Select a document first'
+                : tooMany
+                  ? `${selectedCount} selected, the limit is ${LIMITS.maxDocumentsPerAnalysis}`
+                  : `Analyse ${selectedCount} document${selectedCount === 1 ? '' : 's'}`}
           </button>
         )}
       </div>
-      <ul className="examples" aria-label="Example instructions">
-        {EXAMPLES.map((example) => (
-          <li key={example}>
-            <button type="button" onClick={() => onInstruction(example)}>
-              {example}
-            </button>
-          </li>
-        ))}
-      </ul>
+      {showExamples && (
+        <ul className="examples" aria-label="Example instructions">
+          {EXAMPLES.map((example) => (
+            <li key={example}>
+              <button type="button" onClick={() => onInstruction(example)}>
+                {example}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
     </form>
   );
 }

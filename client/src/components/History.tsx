@@ -1,7 +1,10 @@
 import type { AnalysisListItem } from '@assay/shared';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../lib/api.ts';
-import { dateTime, listOf } from '../lib/words.ts';
+import { count, dateTime } from '../lib/words.ts';
+
+const namesOf = ([first = '', ...rest]: string[]) =>
+  rest.length > 0 ? `${first} and ${count(rest.length, 'other')}` : first;
 
 export function History({
   onPick,
@@ -43,7 +46,7 @@ export function History({
             >
               <strong>{item.instruction}</strong>
               <span className="quiet">
-                {dateTime(item.createdAt)}, documents {listOf(item.documentTags)}
+                {dateTime(item.createdAt)}, {namesOf(item.documentNames)}
                 {item.status === 'declined' && ', not answerable'}
               </span>
             </button>

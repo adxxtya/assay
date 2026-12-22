@@ -105,7 +105,10 @@ test('uploads what it can, says why it refused the rest, and copies safely', asy
     .locator('input[type=file]')
     .setInputFiles([
       file('one.txt', 'Company name: Alpha Ltd\nContact name: =HYPERLINK("http://x.test")'),
-      file('two.txt', 'Company name: Alpha Ltd\nRevenue: EUR 20'),
+      file(
+        'two.txt',
+        'Company name: Alpha Ltd\nRevenue: EUR 20\nEmail: <img src=x> [click](http://x.test)',
+      ),
       file('fake.pdf', 'not a pdf'),
     ]);
   const refusals = page.getByRole('heading', { name: '1 file not added' }).locator('../..');
@@ -125,6 +128,7 @@ test('uploads what it can, says why it refused the rest, and copies safely', asy
   await expect(page.getByText('Report copied')).toBeVisible();
   const markdown = await page.evaluate(() => navigator.clipboard.readText());
   expect(markdown).toContain('| Revenue |  | EUR 20 (line 2) | One source |');
+  expect(markdown).toContain('\\<img src=x\\> \\[click\\](http://x.test)');
 });
 
 test('a question documents cannot answer is declined, with ones they can', async ({ page }) => {
@@ -158,6 +162,35 @@ test('an analysis can be reopened, and goes when a document it used is deleted',
   await expect(report(page)).toBeHidden();
   await page.getByRole('button', { name: 'Past analyses' }).click();
   await expect(page.getByText('Nothing yet.')).toBeVisible();
+});
+
+test('only the latest thing asked for is shown', async ({ page }) => {
+  await openSample(page, 'One applicant, four documents');
+  await analyse(page);
+
+  // Hold the next run open until something else has been asked for.
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route('**/api/analyses', async (route) => {
+    if (route.request().method() === 'POST') await held;
+    await route.continue().catch(() => {});
+  });
+  await page.getByRole('button', { name: /^Analyse \d/ }).click();
+  await expect(page.getByRole('button', { name: 'Stop' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Past analyses' }).click();
+  await expect(page.getByRole('dialog')).toContainText('application-form.pdf and 3 others');
+  await page.getByRole('dialog').getByRole('listitem').first().getByRole('button').click();
+  await expect(report(page)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Stop' })).toBeHidden();
+  const shown = await report(page).innerText();
+
+  release();
+  await page.waitForLoadState('networkidle');
+  expect(await report(page).innerText()).toBe(shown);
+  await expect(page.getByRole('button', { name: /^Analyse 4/ })).toBeEnabled();
 });
 
 test('works on a phone without sideways scrolling', async ({ page }) => {

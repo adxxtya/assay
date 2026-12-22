@@ -8,11 +8,12 @@ import type {
   UploadRejection,
   UploadResponse,
 } from '@assay/shared';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Composer } from './components/Composer.tsx';
 import { History } from './components/History.tsx';
 import { Library } from './components/Library.tsx';
 import { Progress } from './components/Progress.tsx';
+import { OpenCitation } from './components/Quoted.tsx';
 import { Refusals } from './components/Refusals.tsx';
 import { Report } from './components/Report.tsx';
 import { type OpenedSource, SourcePane } from './components/SourcePane.tsx';
@@ -34,7 +35,10 @@ export function App() {
   const [error, setError] = useState<string | null>(null);
   const [source, setSource] = useState<OpenedSource | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
-  const trigger = useRef<HTMLElement | null>(null);
+  /** The action whose result belongs on screen. Starting another one cancels it. */
+  const current = useRef<AbortController | null>(null);
+  /** What opened the source, and how far down the window it was. */
+  const trigger = useRef<{ element: HTMLElement; top: number } | null>(null);
 
   const fail = useCallback((reason: unknown) => {
     setError(reason instanceof Error ? reason.message : 'Something went wrong. Try again.');
@@ -56,13 +60,46 @@ export function App() {
   }, [fail]);
 
   const openSource = useCallback((documentId: string, citation: Citation | null) => {
-    trigger.current = document.activeElement as HTMLElement | null;
+    const element = document.activeElement;
+    trigger.current =
+      element instanceof HTMLElement ? { element, top: element.getBoundingClientRect().top } : null;
     setSource({ documentId, citation });
   }, []);
   const closeSource = useCallback(() => {
     setSource(null);
-    trigger.current?.focus();
+    trigger.current?.element.focus({ preventScroll: true });
   }, []);
+
+  // Opening a source changes the width of the report. Keep what was clicked where it was.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs because the source changed.
+  useLayoutEffect(() => {
+    if (!trigger.current?.element.isConnected) return;
+    const { element, top } = trigger.current;
+    window.scrollBy(0, element.getBoundingClientRect().top - top);
+    element.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [source]);
+
+  // The composer can fill a small screen, so bring what it started into view.
+  const running = run !== null;
+  useEffect(() => {
+    if (running) document.getElementById('progress')?.scrollIntoView({ block: 'nearest' });
+  }, [running]);
+  const analysisId = analysis?.id;
+  useEffect(() => {
+    if (!analysisId) return;
+    const title = document.getElementById('report-title');
+    title?.scrollIntoView({ block: 'start' });
+    title?.focus({ preventScroll: true });
+  }, [analysisId]);
+
+  function begin(): AbortController {
+    current.current?.abort();
+    current.current = new AbortController();
+    setRun(null);
+    setSource(null);
+    setError(null);
+    return current.current;
+  }
 
   async function receive(incoming: Promise<UploadResponse>, only: boolean): Promise<void> {
     setUploading(true);
@@ -81,13 +118,15 @@ export function App() {
   }
 
   async function loadSample(sample: SampleSet): Promise<void> {
+    begin();
     setAnalysis(null);
-    setSource(null);
     setInstruction(sample.instruction);
     await receive(api.loadSample(sample.id), true);
   }
 
   async function remove(id: string): Promise<void> {
+    // A run may be reading this document, and its result could not be kept.
+    if (running && selected.has(id)) begin();
     try {
       await api.removeDocument(id);
       setDocuments(await api.documents());
@@ -100,30 +139,33 @@ export function App() {
   }
 
   async function analyse(text = instruction): Promise<void> {
-    const controller = new AbortController();
+    const controller = begin();
     setRun(controller);
     setEvents([]);
     setAnalysis(null);
-    setSource(null);
-    setError(null);
     try {
       const request = { instruction: text, documentIds: [...selected], stressTest };
       const onStage = (event: StageEvent) => setEvents((current) => [...current, event]);
-      setAnalysis(await api.analyse(request, onStage, controller.signal));
+      const result = await api.analyse(request, onStage, controller.signal);
+      if (!controller.signal.aborted) setAnalysis(result);
     } catch (reason) {
       if (!controller.signal.aborted) fail(reason);
     } finally {
-      setRun(null);
+      if (current.current === controller) setRun(null);
     }
   }
 
   async function reopen(id: string): Promise<void> {
-    setSource(null);
-    setError(null);
+    const { signal } = begin();
     try {
-      setAnalysis(await api.analysis(id));
+      const past = await api.analysis(id);
+      if (signal.aborted) return;
+      setAnalysis(past);
+      setInstruction(past.instruction);
+      setStressTest(past.stressTest);
+      setSelected(new Set(past.documents.map((document) => document.id)));
     } catch (reason) {
-      fail(reason);
+      if (!signal.aborted) fail(reason);
     }
   }
 
@@ -195,24 +237,28 @@ export function App() {
               instruction={instruction}
               stressTest={stressTest}
               selectedCount={selected.size}
-              running={run !== null}
+              running={running}
+              loading={uploading}
+              showExamples={!analysis}
               onInstruction={setInstruction}
               onStressTest={setStressTest}
               onRun={() => analyse()}
               onStop={() => run?.abort()}
             />
-            {run && <Progress events={events} documents={documents} />}
-            {analysis && (
-              <Report
-                key={analysis.id}
-                analysis={analysis}
-                onOpen={openSource}
-                onSuggestion={(text) => {
-                  setInstruction(text);
-                  void analyse(text);
-                }}
-              />
-            )}
+            {running && <Progress events={events} documents={documents} />}
+            <OpenCitation value={source?.citation ?? null}>
+              {analysis && (
+                <Report
+                  key={analysis.id}
+                  analysis={analysis}
+                  onOpen={openSource}
+                  onSuggestion={(text) => {
+                    setInstruction(text);
+                    void analyse(text);
+                  }}
+                />
+              )}
+            </OpenCitation>
           </main>
         </div>
       )}

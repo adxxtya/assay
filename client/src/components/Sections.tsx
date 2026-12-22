@@ -65,7 +65,7 @@ export function Obligations({ analysis, onOpen }: SectionProps) {
 export function Checks({ analysis }: { analysis: Analysis }) {
   const { facts, rejected } = analysis;
   return (
-    <details className="block" open={rejected.length > 0}>
+    <details id="checks" className="block" open={rejected.length > 0}>
       <summary>
         <h3>
           {rejected.length === 0
@@ -98,7 +98,7 @@ export function Checks({ analysis }: { analysis: Analysis }) {
                   .filter((check) => !check.passed)
                   .map((check) => (
                     <p key={check.id} className="failed-check">
-                      <strong>{CHECKS[check.id]}: no.</strong> {check.detail}
+                      {check.detail}
                     </p>
                   ))}
               </div>

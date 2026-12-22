@@ -20,7 +20,7 @@ export function Progress({
     return own.length - open === open ? 'done' : 'running';
   };
   return (
-    <ol className="progress" aria-label="Progress">
+    <ol id="progress" className="progress" aria-label="Progress">
       {ORDER.map((stage) => {
         const latest = events.filter((event) => event.stage === stage && !event.documentId).at(-1);
         const perDocument = new Map(

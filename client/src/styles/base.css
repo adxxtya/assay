@@ -193,6 +193,15 @@ button:disabled {
   line-height: 1;
 }
 
+.clamp {
+  display: -webkit-box;
+  min-width: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
 .notice {
   color: #7a4b00;
   font-size: var(--small);

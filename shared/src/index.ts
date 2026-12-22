@@ -254,7 +254,7 @@ export interface AnalysisListItem {
   instruction: string;
   status: Analysis['status'];
   createdAt: string;
-  documentTags: string[];
+  documentNames: string[];
 }
 
 export const analysisRequestSchema = z.strictObject({

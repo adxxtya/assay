@@ -2,6 +2,26 @@ import type { Analysis } from '@assay/shared';
 import { count, listOf, SEVERITIES } from '../lib/words.ts';
 import { Evidence, type OpenSource } from './Quoted.tsx';
 
+/** Words that came from a document keep their colour, even inside someone else's sentence. */
+function markQuotes(text: string, factIds: string[], analysis: Analysis) {
+  const values = analysis.facts
+    .filter((fact) => factIds.includes(fact.id))
+    .map((fact) => fact.value)
+    .sort((a, b) => b.length - a.length);
+  if (values.length === 0) return text;
+  const pattern = values.map((value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+  return text.split(new RegExp(`(${pattern})`)).map((part, index) =>
+    index % 2 === 1 ? (
+      // biome-ignore lint/suspicious/noArrayIndexKey: the parts of a fixed sentence never reorder.
+      <span key={index} className="quoted-text">
+        {part}
+      </span>
+    ) : (
+      part
+    ),
+  );
+}
+
 /** Everything in here was written by a model. It looks different so it reads different. */
 export function Interpretation({ analysis, onOpen }: { analysis: Analysis; onOpen: OpenSource }) {
   const { summary, findings, droppedFindings } = analysis;
@@ -40,11 +60,11 @@ export function Interpretation({ analysis, onOpen }: { analysis: Analysis; onOpe
               {finding.title}
               {finding.severity !== 'info' && (
                 <span className={`severity ${finding.severity}`}>
-                  {SEVERITIES[finding.severity]}
+                  {SEVERITIES[finding.severity]} importance
                 </span>
               )}
             </h4>
-            <p>{finding.explanation}</p>
+            <p>{markQuotes(finding.explanation, finding.factIds, analysis)}</p>
             {finding.derivedFigures.length > 0 && (
               <p className="derived">Worked out, not quoted: {listOf(finding.derivedFigures)}</p>
             )}

@@ -1,4 +1,5 @@
 import type { Analysis, Category, ComparisonRow, Fact, Verdict } from '@assay/shared';
+import { VERDICTS } from './words.ts';
 
 export interface TableRow {
   key: string;
@@ -42,6 +43,12 @@ export function toTable(analysis: Analysis): TableRow[] {
     };
   });
 }
+
+/** How a row turned out. Two companies with different revenue neither agree nor conflict. */
+export const outcome = (analysis: Analysis, row: TableRow): string =>
+  analysis.subjects.length > 1 && row.verdict === 'single' && isShared(row)
+    ? 'Different companies'
+    : VERDICTS[row.verdict];
 
 /** Stated by more than one document, whether or not they agree. */
 export const isShared = (row: TableRow) =>

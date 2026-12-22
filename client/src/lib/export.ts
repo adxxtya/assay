@@ -1,67 +1,84 @@
 import type { Analysis } from '@assay/shared';
-import { toTable } from './table.ts';
-import { KINDS, SEVERITIES, VERDICTS } from './words.ts';
+import { outcome, toTable } from './table.ts';
+import { KINDS, SEVERITIES } from './words.ts';
 
 const tagsOf = (analysis: Analysis) =>
   new Map(analysis.documents.map((document) => [document.id, document.tag]));
+
+/**
+ * Text from a document or a model, made safe to paste into a page that renders
+ * Markdown or HTML: no links, images, headings or tags that were not ours.
+ */
+const plain = (text: string) =>
+  text
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/[\\`*_[\]<>#|~]/g, '\\$&');
 
 /** The whole report. Every line that came from a document says which and where. */
 export function toMarkdown(analysis: Analysis): string {
   const tags = tagsOf(analysis);
   const facts = new Map(analysis.facts.map((fact) => [fact.id, fact]));
-  const cite = (ids: string[]) =>
-    ids
+  const cite = (ids: string[]) => {
+    const places = ids
       .flatMap((id) => facts.get(id) ?? [])
-      .map(({ citation }) => `${tags.get(citation.documentId)}, ${citation.locator}`)
-      .filter((text, index, all) => all.indexOf(text) === index)
-      .join('; ');
+      .map(({ citation }) => `${tags.get(citation.documentId)}, ${citation.locator}`);
+    return `(${[...new Set(places)].join('; ')})`;
+  };
   const section = (title: string, lines: string[]) =>
     lines.length > 0 ? [`## ${title}`, '', ...lines, ''] : [];
-  const cell = (text: string) => text.replace(/\|/g, '\\|').replace(/\n/g, ' ');
-  const obligations = analysis.facts.filter((fact) => fact.category === 'obligation');
+  const row = (cells: string[]) => `| ${cells.join(' | ')} |`;
+  const author =
+    analysis.provider === 'mock'
+      ? 'written by offline rules standing in for an AI model'
+      : `written by AI, ${analysis.model}`;
 
   return [
-    `# ${analysis.instruction}`,
+    `# ${plain(analysis.instruction)}`,
     '',
     ...analysis.documents.map(
-      (document) => `- ${document.tag}: ${document.name} (${KINDS[document.kind]})`,
+      (document) => `- ${document.tag}: ${plain(document.name)} (${KINDS[document.kind]})`,
     ),
     '',
-    ...section(
-      `Interpretation (${analysis.provider === 'mock' ? 'written by offline rules standing in for an AI model' : `written by AI, ${analysis.model}`})`,
-      [
-        ...analysis.summary.map((line) => `${line.text} [${cite(line.factIds)}]`),
-        ...analysis.findings.map(
-          (finding) =>
-            `- **${finding.title}** (${SEVERITIES[finding.severity].toLowerCase()}). ${finding.explanation} [${cite(finding.factIds)}]`,
-        ),
-      ],
-    ),
     ...section('Comparison (extracted and checked by code)', [
-      `| Field | ${analysis.documents.map((document) => document.tag).join(' | ')} | Result |`,
-      `| --- | ${analysis.documents.map(() => '---').join(' | ')} | --- |`,
-      ...toTable(analysis).map(
-        (row) =>
-          `| ${cell(row.label)}${row.period ? ` ${row.period}` : ''} | ${row.cells
-            .map(({ facts: stated }) =>
-              stated.map((fact) => `${cell(fact.value)} (${fact.citation.locator})`).join('; '),
-            )
-            .join(' | ')} | ${[VERDICTS[row.verdict], ...row.notes].map(cell).join('. ')} |`,
+      row(['Field', ...analysis.documents.map((document) => document.tag), 'Result']),
+      row(['---', ...analysis.documents.map(() => '---'), '---']),
+      ...toTable(analysis).map((line) =>
+        row([
+          plain(`${line.label} ${line.period ?? ''}`),
+          ...line.cells.map(({ facts: stated }) =>
+            stated.map((fact) => `${plain(fact.value)} (${fact.citation.locator})`).join('; '),
+          ),
+          plain([outcome(analysis, line), ...line.notes].join('. ')),
+        ]),
+      ),
+    ]),
+    ...section(`Interpretation (${author})`, [
+      ...analysis.summary.map((line) => `- ${plain(line.text)} ${cite(line.factIds)}`),
+      ...analysis.findings.map(
+        (finding) =>
+          `- **${plain(finding.title)}** (${SEVERITIES[finding.severity].toLowerCase()}). ${plain(finding.explanation)} ${cite(finding.factIds)}`,
       ),
     ]),
     ...section(
       'Missing information',
       analysis.missing.map(
-        (item) => `- ${tags.get(item.documentId)}: ${item.label}. ${item.detail}`,
+        (item) => `- ${tags.get(item.documentId)}: ${plain(item.label)}. ${plain(item.detail)}`,
       ),
     ),
     ...section(
       'Obligations',
-      obligations.map((fact) => `- ${fact.value} [${cite([fact.id])}]`),
+      analysis.facts
+        .filter((fact) => fact.category === 'obligation')
+        .map((fact) => `- ${plain(fact.value)} ${cite([fact.id])}`),
     ),
     ...section(
       'Assumptions',
-      analysis.assumptions.map((assumption) => `- ${assumption}`),
+      analysis.assumptions.map((assumption) => `- ${plain(assumption)}`),
+    ),
+    ...section(
+      'Notices',
+      analysis.notices.map((notice) => `- ${plain(notice.message)}`),
     ),
   ]
     .join('\n')
@@ -87,7 +104,7 @@ export function toCsv(analysis: Analysis): string {
       facts.map((fact) => fact.value).join('; '),
       facts.map((fact) => fact.citation.locator).join('; '),
     ]),
-    VERDICTS[row.verdict],
+    outcome(analysis, row),
     row.notes.join(' '),
   ]);
   return [header, ...rows].map((row) => row.map(csvCell).join(',')).join('\r\n');
@@ -95,10 +112,11 @@ export function toCsv(analysis: Analysis): string {
 
 /**
  * Cell text comes from uploaded files. A spreadsheet would run "=HYPERLINK(...)"
- * as a formula, so anything that starts like one is marked as text.
+ * as a formula, so anything that starts like one is marked as text. Every cell
+ * is quoted, so a separator inside one cannot start another.
  */
 function csvCell(text: string): string {
-  const risky = /^[=+\-@\t\r]/.test(text) && !/^-?[\d.,]+%?$/.test(text);
-  const safe = risky ? `'${text}` : text;
-  return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+  const line = text.replace(/\s+/g, ' ').trim();
+  const formula = /^[=+\-@]/.test(line) && !/^-?\d[\d.,]*%?$/.test(line);
+  return `"${formula ? "'" : ''}${line.replace(/"/g, '""')}"`;
 }
