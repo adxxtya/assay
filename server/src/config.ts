@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
+import { MAX_LINE } from './extract/types.ts';
 
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
@@ -11,7 +12,7 @@ const environmentSchema = z.object({
   DATABASE_PATH: z.string().default('data/assay.db'),
   LLM_PROVIDER: z.enum(['mock', 'anthropic']).default('mock'),
   LLM_MODEL: z.string().default('claude-opus-5-6'),
-  CHUNK_CHARS: z.coerce.number().int().min(1000).max(200_000).default(12_000),
+  CHUNK_CHARS: z.coerce.number().int().min(MAX_LINE).max(200_000).default(12_000),
   EXTRACTION_TIMEOUT_MS: z.coerce.number().int().min(100).default(30_000),
   RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).default(60),
 });

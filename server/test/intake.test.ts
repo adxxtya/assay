@@ -140,6 +140,29 @@ describe('long documents', () => {
     expect(second?.[0]?.ordinal).toBeLessThan(first?.at(-1)?.ordinal ?? 0);
   });
 
+  test('a file that is one enormous line is cut at sentences, and keeps its line number', async () => {
+    const sentence = 'The borrower shall deliver its accounts within 90 days. ';
+    const text = sentence.repeat(200).trim();
+    const { segments } = await extract('text', bytesOf(text), 30_000);
+    expect(segments.map((segment) => segment.text).join(' ')).toBe(text);
+    for (const segment of segments) {
+      expect(segment.line).toBe(1);
+      expect(segment.text.length).toBeLessThanOrEqual(1_000);
+      expect(segment.text).toMatch(/^The borrower .*days\.$/);
+    }
+  });
+
+  test('a very wide table row is cut between cells', async () => {
+    const headings = Array.from({ length: 200 }, (_, index) => `Heading ${index}`);
+    const csv = `${headings.join(',')}\n${headings.map((_, index) => index).join(',')}`;
+    const { segments } = await extract('csv', bytesOf(csv), 30_000);
+    const row = segments.filter((segment) => segment.line === 2);
+    expect(row.length).toBeGreaterThan(1);
+    expect(row.flatMap((segment) => segment.text.split(' | '))).toEqual(
+      headings.map((heading, index) => `${heading}: ${index}`),
+    );
+  });
+
   test('a single line over the budget still goes through', () => {
     expect(chunkSegments(segmentsOf('x'.repeat(5_000), 'short'), 1_000).flat()).toHaveLength(2);
   });

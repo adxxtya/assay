@@ -108,6 +108,9 @@ const coreWords = (name: string) =>
     .split(' ')
     .filter((word) => !LEGAL_WORDS.has(word));
 
+/** Comparing letter by letter costs length squared, and no real name is longer than this. */
+const LONGEST_NAME = 120;
+
 /** Close enough to be one company whose name was written two ways. */
 export function sameCompany(a: string, b: string): boolean {
   const left = coreWords(a);
@@ -116,6 +119,7 @@ export function sameCompany(a: string, b: string): boolean {
   const shared = left.filter((word) => right.includes(word)).length;
   if (shared / new Set([...left, ...right]).size >= 0.6) return true;
   const [x, y] = [left.join(' '), right.join(' ')];
+  if (Math.max(x.length, y.length) > LONGEST_NAME) return false;
   return 1 - editDistance(x, y) / Math.max(x.length, y.length) >= 0.85;
 }
 

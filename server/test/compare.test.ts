@@ -224,3 +224,42 @@ describe('missing information', () => {
     expect(findMissing([letter], [])).toEqual([]);
   });
 });
+
+describe('hostile input stays cheap', () => {
+  const within = (milliseconds: number, work: () => void) => {
+    const started = performance.now();
+    work();
+    expect(performance.now() - started).toBeLessThan(milliseconds);
+  };
+
+  test('thousands of different values for one field', () => {
+    const facts = Array.from({ length: 6_000 }, (_, index) =>
+      fact(index % 2 ? 'a' : 'b', 'revenue', `EUR ${index + 1}`),
+    );
+    within(2_000, () => expect(verdictOf(facts, 'revenue')).toEqual(['conflict']));
+  });
+
+  test('a line of spaces after a label', () => {
+    const segments = segmentsOf(`Notes:${' '.repeat(100_000)}x`);
+    within(500, () => findMissing([{ id: 'a', kind: 'other', segments }], []));
+  });
+
+  test('company names as long as a chapter', () => {
+    const name = (letter: string) => `${letter.repeat(50_000)} Ltd`;
+    within(500, () => expect(sameCompany(name('a'), name('b'))).toBe(false));
+  });
+
+  test('thousands of companies in one set', () => {
+    const facts = Array.from({ length: 2_000 }, (_, index) =>
+      fact(index % 2 ? 'a' : 'b', 'revenue', 'EUR 1', {
+        // Each name appears once in both documents.
+        entity: `${index >> 1} ${'x'.repeat(90)}`,
+      }),
+    );
+    within(5_000, () => {
+      const { subjects, assumptions } = compare(documents, facts);
+      expect(subjects).toHaveLength(1_000);
+      expect(assumptions.join()).toContain('too many to check for misspellings');
+    });
+  });
+});

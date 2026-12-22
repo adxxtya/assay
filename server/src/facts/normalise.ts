@@ -1,10 +1,14 @@
 import type { ValueType } from '@assay/shared';
 
+/** Longer than any clause worth listing. Keeps every later comparison cheap. */
+const LONGEST_VALUE = 2_000;
+
 /**
  * Turns a value as written into a form that can be compared. Returns null when
  * the text is not a valid value of its type, which rejects the claim.
  */
 export function normalise(type: ValueType, value: string): string | null {
+  if (value.length > LONGEST_VALUE) return null;
   switch (type) {
     case 'money': {
       const money = parseMoney(value);

@@ -44,6 +44,8 @@ export interface AnalyseRequest {
 type Emit = (event: StageEvent) => void;
 
 const PARALLEL_CALLS = 4;
+/** Every fact is compared with every other for the same field, so the total has to have a ceiling. */
+const MAX_FACTS = 500;
 
 type DraftFact = Omit<Fact, 'id'>;
 type DraftRejection = Omit<RejectedClaim, 'id'>;
@@ -287,10 +289,18 @@ async function readDocument(
     });
   }
   const checked = results.flatMap((result) => (result.status === 'fulfilled' ? result.value : []));
+  const facts = unique(checked.flatMap(({ fact }) => fact ?? []));
+  if (facts.length > MAX_FACTS) {
+    notices.push({
+      code: 'facts_truncated',
+      message: `${document.name} states ${facts.length} facts. Only the first ${MAX_FACTS} were compared.`,
+      segment: null,
+    });
+  }
   return {
     document,
-    facts: unique(checked.flatMap(({ fact }) => fact ?? [])),
-    rejected: checked.flatMap(({ rejection }) => rejection ?? []),
+    facts: facts.slice(0, MAX_FACTS),
+    rejected: checked.flatMap(({ rejection }) => rejection ?? []).slice(0, MAX_FACTS),
     notices,
     failed: failures.length > 0,
   };

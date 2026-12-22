@@ -19,8 +19,13 @@ export interface Comparison {
 interface Holder {
   documentId: string;
   name: string | null;
+  /** The name with case, punctuation and "Limited" or "Ltd" evened out. */
+  key: string | null;
   facts: Fact[];
 }
+
+/** Spelling is compared pair by pair, which is only affordable for a realistic number of names. */
+const MAX_FUZZY_NAMES = 60;
 
 /** Fields that identify a company whatever its name is spelled like. */
 const SHARED_KEYS = new Set(['registration_number', 'tax_number']);
@@ -66,17 +71,28 @@ function groupHolders(
   const holders = documents.flatMap((document): Holder[] => {
     const own = facts.filter((fact) => fact.citation.documentId === document.id);
     const byEntity = Map.groupBy(own, (fact) => (fact.entity ? normaliseName(fact.entity) : ''));
-    if (byEntity.size === 0) return [{ documentId: document.id, name: null, facts: [] }];
-    return [...byEntity.values()].map((group) => ({
-      documentId: document.id,
-      name: group[0]?.entity ?? group.find((fact) => fact.field === 'company_name')?.value ?? null,
-      facts: group,
-    }));
+    if (byEntity.size === 0) {
+      return [{ documentId: document.id, name: null, key: null, facts: [] }];
+    }
+    return [...byEntity.values()].map((group) => {
+      const name =
+        group[0]?.entity ?? group.find((fact) => fact.field === 'company_name')?.value ?? null;
+      return { documentId: document.id, name, key: name && normaliseName(name), facts: group };
+    });
   });
 
   const groups: Holder[][] = [];
-  for (const holder of holders.filter((candidate) => candidate.name !== null)) {
-    const matching = groups.filter((group) => group.some((other) => isSameSubject(holder, other)));
+  const named = holders.filter((holder) => holder.name !== null);
+  const fuzzy = named.length <= MAX_FUZZY_NAMES;
+  if (!fuzzy) {
+    assumptions.push(
+      `These documents mention ${named.length} companies, too many to check for misspellings. Only matching names were treated as the same company.`,
+    );
+  }
+  for (const holder of named) {
+    const matching = groups.filter((group) =>
+      group.some((other) => isSameSubject(holder, other, fuzzy)),
+    );
     const merged = [...matching.flat(), holder];
     for (const group of matching) groups.splice(groups.indexOf(group), 1);
     groups.push(merged);
@@ -105,8 +121,9 @@ function groupHolders(
   return groups;
 }
 
-function isSameSubject(a: Holder, b: Holder): boolean {
-  if (a.name && b.name && sameCompany(a.name, b.name)) return true;
+function isSameSubject(a: Holder, b: Holder, fuzzy: boolean): boolean {
+  if (a.key !== null && a.key === b.key) return true;
+  if (fuzzy && a.name && b.name && sameCompany(a.name, b.name)) return true;
   return a.facts.some(
     (fact) =>
       SHARED_KEYS.has(fact.field) &&
@@ -168,19 +185,28 @@ function latestPeriods(facts: Fact[]): Map<string, string> {
 const position = new Map(CATALOGUE.map((definition, index) => [definition.id, index]));
 const order = (row: ComparisonRow) => position.get(row.field) ?? CATALOGUE.length;
 
+/** A conflict is settled by one pair. The rest only add notes, and a few of those are enough. */
+const ENOUGH_CONFLICTS = 20;
+
 function judge(facts: Fact[]): { verdict: Verdict; note: string | null } {
-  const judgements = facts.flatMap((fact, index) =>
-    facts.slice(index + 1).map((other) => compareValues(fact, other)),
-  );
-  const conflicts = judgements.filter((judgement) => judgement.agreement === 'different');
-  if (conflicts.length > 0) {
-    const notes = [...new Set(conflicts.flatMap(({ note }) => (note ? [note] : [])))];
-    return { verdict: 'conflict', note: notes.join(' ') || null };
+  const distinct = [...new Map(facts.map((fact) => [fact.value.trim(), fact])).values()];
+  const notes = new Set<string>();
+  let conflicts = 0;
+  let loose: string | null = null;
+  pairs: for (const [index, fact] of distinct.entries()) {
+    for (const other of distinct.slice(index + 1)) {
+      const { agreement, note } = compareValues(fact, other);
+      if (agreement === 'equivalent') loose ??= note;
+      if (agreement !== 'different') continue;
+      if (note) notes.add(note);
+      conflicts += 1;
+      if (conflicts >= ENOUGH_CONFLICTS) break pairs;
+    }
   }
+  if (conflicts > 0) return { verdict: 'conflict', note: [...notes].join(' ') || null };
   const sources = new Set(facts.map((fact) => fact.citation.documentId)).size;
   if (sources < 2) return { verdict: 'single', note: null };
-  const loose = judgements.find((judgement) => judgement.agreement === 'equivalent');
-  return loose ? { verdict: 'equivalent', note: loose.note } : { verdict: 'match', note: null };
+  return loose ? { verdict: 'equivalent', note: loose } : { verdict: 'match', note: null };
 }
 
 function noteFormats(documents: ComparableDocument[], facts: Fact[], assumptions: string[]): void {

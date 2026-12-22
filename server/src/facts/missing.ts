@@ -8,8 +8,18 @@ export interface CheckedDocument {
   segments: Segment[];
 }
 
-const BLANK =
-  /^(?<label>[\p{L}][^:|]{1,60}):\s*(?<value>|[-–—_.\s]+|n\/?a|tbc|tbd|to be confirmed|to follow|not provided|not supplied|pending|unknown|none given)\s*$/iu;
+const LABEL = /^\p{L}[^:|]{1,60}$/u;
+const PLACEHOLDER =
+  /^(?:[-–—_.\s]*|n\/?a|tbc|tbd|to be confirmed|to follow|not provided|not supplied|pending|unknown|none given)$/i;
+
+/** "Label:" with nothing, or only a placeholder, after it. */
+function readBlank(line: string): { label: string; written: string } | null {
+  const colon = line.indexOf(':');
+  const [label, written] = [line.slice(0, colon), line.slice(colon + 1).trim()];
+  return colon > 0 && LABEL.test(label) && PLACEHOLDER.test(written)
+    ? { label: label.trim(), written }
+    : null;
+}
 
 const KIND_NAMES: Record<DocumentKind, string> = {
   application_form: 'An application form',
@@ -56,15 +66,14 @@ function blankField(
   segment: Segment,
   next: Segment | undefined,
 ): MissingItem[] {
-  const match = BLANK.exec(segment.text.trim());
-  const label = match?.groups?.label?.trim();
-  if (!label) return [];
+  const quote = segment.text.trim();
+  const blank = readBlank(quote);
+  if (!blank) return [];
+  const { label, written } = blank;
   const definition = fieldByName(label);
-  const written = match?.groups?.value?.trim();
   // "Terms:" above a paragraph is a heading. Only a known field is a blank then.
   if (!written && !definition && !(next && /^[^:]{2,60}:/.test(next.text))) return [];
   const start = segment.text.length - segment.text.trimStart().length;
-  const quote = segment.text.trim();
   return [
     {
       documentId: document.id,
