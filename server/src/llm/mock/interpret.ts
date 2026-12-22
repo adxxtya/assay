@@ -14,9 +14,7 @@ export function interpretationFor(input: InterpretInput): InterpretationReply {
   const obligations = input.facts.filter((fact) => fact.category === 'obligation');
   const summary = [
     ...summariseAgreement(input, conflicts),
-    ...(observations[0]
-      ? [{ text: observations[0].explanation, factIds: observations[0].factIds }]
-      : []),
+    ...observations.map(({ title, factIds }) => ({ text: `${title}.`, factIds })),
     ...summariseObligations(obligations),
   ];
   const rank: Record<Severity, number> = { high: 0, medium: 1, low: 2, info: 3 };

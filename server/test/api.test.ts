@@ -252,6 +252,7 @@ describe('when the AI provider misbehaves', () => {
     expect(last.analysis.facts.length).toBeGreaterThan(0);
     expect(last.analysis.notices[0]?.message).toContain('b.txt could not be analysed');
     const failed = last.analysis.documents.find((document) => document.name === 'b.txt');
+    expect(failed?.failed).toBe(true);
     expect(last.analysis.missing.some((item) => item.documentId === failed?.id)).toBe(false);
   });
 

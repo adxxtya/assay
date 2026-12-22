@@ -218,6 +218,8 @@ export interface AnalysisDocument {
   name: string;
   kind: DocumentKind;
   format: DocumentFormat;
+  /** Could not be analysed in full, so a value it does not show may still be in it. */
+  failed: boolean;
 }
 
 export interface Analysis {

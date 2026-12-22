@@ -198,9 +198,8 @@ export class AnalysisStore {
     const facts = this.#facts(id);
     const { subjects, rows, assumptions } = compare(documents, facts);
     // Nothing can be called missing from a document that was never read.
-    const readable = documents.filter(
-      (document) => !links.some((link) => link.document_id === document.id && link.failed === 1),
-    );
+    const failed = new Set(links.flatMap((link) => (link.failed ? [link.document_id] : [])));
+    const readable = documents.filter((document) => !failed.has(document.id));
     const missing =
       row.status === 'declined'
         ? []
@@ -227,6 +226,7 @@ export class AnalysisStore {
         name,
         kind,
         format,
+        failed: failed.has(id),
       })),
       plan,
       facts,

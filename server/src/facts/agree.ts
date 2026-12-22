@@ -81,10 +81,11 @@ function wordNote(a: string, b: string): string | null {
   const onlyRight = right.filter((word) => !left.includes(word));
   if (onlyLeft.length + onlyRight.length > 4) return null;
   if (onlyLeft.length > 0 && onlyRight.length > 0) {
-    return `Differs in: ${onlyLeft.join(' ')} / ${onlyRight.join(' ')}.`;
+    return `“${onlyLeft.join(' ')}” against “${onlyRight.join(' ')}”.`;
   }
-  const extra = [...onlyLeft, ...onlyRight].join(' ');
-  return extra ? `Only one has: ${extra}.` : 'Same words in a different order.';
+  // Names are compared with "&" written out.
+  const extra = [...onlyLeft, ...onlyRight].join(' ').replace(/^and$/, 'and” or “&');
+  return extra ? `Only one has “${extra}”.` : 'Same words in a different order.';
 }
 
 const LEGAL_WORDS = new Set([

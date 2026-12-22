@@ -6,7 +6,7 @@ import { MAX_LINE } from './extract/types.ts';
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
 const environmentSchema = z.object({
-  PORT: z.coerce.number().int().min(0).max(65535).default(4000),
+  API_PORT: z.coerce.number().int().min(0).max(65535).default(4000),
   HOST: z.string().default('127.0.0.1'),
   CLIENT_ORIGIN: z.url().default('http://localhost:5173'),
   DATABASE_PATH: z.string().default('data/assay.db'),
@@ -38,7 +38,7 @@ export function loadConfig(environment: NodeJS.ProcessEnv = process.env): Config
   }
   const env = parsed.data;
   return {
-    port: env.PORT,
+    port: env.API_PORT,
     host: env.HOST,
     clientOrigin: env.CLIENT_ORIGIN,
     databasePath:

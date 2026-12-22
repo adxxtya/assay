@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "node --disable-warning=ExperimentalWarning --env-file-if-exists=../.env --watch-path=src --watch-path=../shared/src src/index.ts",
+    "dev": "node --disable-warning=ExperimentalWarning --env-file-if-exists=../.env --watch src/index.ts",
     "start": "node --disable-warning=ExperimentalWarning --env-file-if-exists=../.env src/index.ts",
     "typecheck": "tsc -p .",
     "test": "vitest run",
