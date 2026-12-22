@@ -1,0 +1,55 @@
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { z } from 'zod';
+
+const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+
+const environmentSchema = z.object({
+  PORT: z.coerce.number().int().min(0).max(65535).default(4000),
+  HOST: z.string().default('127.0.0.1'),
+  CLIENT_ORIGIN: z.url().default('http://localhost:5173'),
+  DATABASE_PATH: z.string().default('data/assay.db'),
+  LLM_PROVIDER: z.enum(['mock', 'anthropic']).default('mock'),
+  LLM_MODEL: z.string().default('claude-opus-5-6'),
+  CHUNK_CHARS: z.coerce.number().int().min(1000).max(200_000).default(12_000),
+  EXTRACTION_TIMEOUT_MS: z.coerce.number().int().min(100).default(30_000),
+  RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).default(60),
+});
+
+export interface Config {
+  port: number;
+  host: string;
+  clientOrigin: string;
+  databasePath: string;
+  provider: 'mock' | 'anthropic';
+  model: string;
+  chunkChars: number;
+  extractionTimeoutMs: number;
+  rateLimitPerMinute: number;
+  samplesDir: string;
+  clientDist: string;
+}
+
+export function loadConfig(environment: NodeJS.ProcessEnv = process.env): Config {
+  const parsed = environmentSchema.safeParse(environment);
+  if (!parsed.success) {
+    throw new Error(`Invalid environment:\n${z.prettifyError(parsed.error)}`);
+  }
+  const env = parsed.data;
+  return {
+    port: env.PORT,
+    host: env.HOST,
+    clientOrigin: env.CLIENT_ORIGIN,
+    databasePath:
+      env.DATABASE_PATH === ':memory:'
+        ? env.DATABASE_PATH
+        : path.resolve(repositoryRoot, env.DATABASE_PATH),
+    provider: env.LLM_PROVIDER,
+    model: env.LLM_MODEL,
+    chunkChars: env.CHUNK_CHARS,
+    extractionTimeoutMs: env.EXTRACTION_TIMEOUT_MS,
+    rateLimitPerMinute: env.RATE_LIMIT_PER_MINUTE,
+    samplesDir: path.join(repositoryRoot, 'samples'),
+    clientDist: path.join(repositoryRoot, 'client/dist'),
+  };
+}
