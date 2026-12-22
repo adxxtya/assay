@@ -120,6 +120,18 @@ describe('an unsupported claim is refused by the check that should catch it', ()
     ).toBeNull();
   });
 
+  test.each(['5%', '7%'])('one end of a range: %s', (value) => {
+    const claim = { ...honest, field: 'interest_rate', type: 'percent' as const, value };
+    const line = 'Interest rate: 5%-7%';
+    const quote = line.slice(0, line.indexOf(value) + value.length);
+    const { citation } = verify(
+      { ...claim, label: null, period: null, segment: 0, quote },
+      'doc',
+      segmentsOf(line),
+    );
+    expect(citation).toBeNull();
+  });
+
   test('a value filed under a field its label does not name', () => {
     const claim = {
       ...honest,

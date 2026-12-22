@@ -1,4 +1,6 @@
 .app {
+  /* Opening a source already keeps the clicked value in place. Doing it twice moves it. */
+  overflow-anchor: none;
   display: flex;
   flex-direction: column;
   min-height: 100vh;

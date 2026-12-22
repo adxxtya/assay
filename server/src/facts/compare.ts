@@ -219,7 +219,8 @@ function judge(
   const sources = new Set(facts.map((fact) => fact.citation.documentId)).size;
   const tagOf = (fact: Fact) =>
     documents.find((document) => document.id === fact.citation.documentId)?.tag ?? '?';
-  const conflicts: { between: string; note: string | null }[] = [];
+  // Keyed by meaning, so "Ltd" and "Limited" do not each get a note about the same misspelling.
+  const conflicts = new Map<string, { between: string; note: string | null }>();
   let loose: string | null = null;
   let varied = false;
   for (const [fact, other] of pairsToJudge(facts)) {
@@ -235,14 +236,16 @@ function judge(
       loose ??= note;
     }
     if (agreement !== 'different') continue;
-    conflicts.push({ between: apart ? names.join(' and ') : `Within ${names[0]}`, note });
-    if (conflicts.length >= ENOUGH_CONFLICTS) break;
+    const key = [fact.normalized, other.normalized].sort().join('|');
+    if (conflicts.has(key)) continue;
+    conflicts.set(key, { between: apart ? names.join(' and ') : `Within ${names[0]}`, note });
+    if (conflicts.size >= ENOUGH_CONFLICTS) break;
   }
-  if (conflicts.length > 0) {
-    const noted = conflicts.filter(({ note }) => note !== null);
+  if (conflicts.size > 0) {
+    const noted = [...conflicts.values()].filter(({ note }) => note !== null);
     const shown = noted
       .slice(0, NOTES_SHOWN)
-      .map(({ between, note }) => (conflicts.length > 1 ? `${between}: ${note}` : note));
+      .map(({ between, note }) => (conflicts.size > 1 ? `${between}: ${note}` : note));
     if (noted.length > NOTES_SHOWN) shown.push('Other pairs differ too.');
     return { verdict: 'conflict', note: shown.join(' ') || null };
   }
@@ -266,12 +269,27 @@ function* pairsToJudge(facts: Fact[]): Generator<[Fact, Fact]> {
   const bySource = [...Map.groupBy(facts, (fact) => fact.citation.documentId).values()];
   for (const [index, left] of bySource.entries()) {
     for (const right of bySource.slice(index + 1)) {
-      const pairs = left.flatMap((fact) => right.map((other): [Fact, Fact] => [fact, other]));
-      const agreeing = pairs.find(([a, b]) => compareValues(a, b).agreement !== 'different');
-      const chosen = agreeing ?? pairs[0];
-      if (chosen) yield chosen;
+      const pair = closestPair(left, right);
+      if (pair) yield pair;
     }
   }
+}
+
+/** Past this many, only values that match exactly are found. */
+const MAX_LOOSE_VALUES = 10;
+
+function closestPair(left: Fact[], right: Fact[]): [Fact, Fact] | null {
+  const values = new Map(right.map((fact) => [fact.normalized, fact]));
+  for (const fact of left) {
+    const same = values.get(fact.normalized);
+    if (same) return [fact, same];
+  }
+  for (const fact of left.slice(0, MAX_LOOSE_VALUES)) {
+    for (const other of right.slice(0, MAX_LOOSE_VALUES)) {
+      if (compareValues(fact, other).agreement !== 'different') return [fact, other];
+    }
+  }
+  return left[0] && right[0] ? [left[0], right[0]] : null;
 }
 
 function noteFormats(documents: ComparableDocument[], facts: Fact[], assumptions: string[]): void {

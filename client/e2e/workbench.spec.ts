@@ -53,6 +53,7 @@ test('from sample documents to the exact words behind a conflict', async ({ page
   await expect(revenue).toContainText('Conflict');
 
   const value = revenue.getByRole('button', { name: 'EUR 4.6 million' });
+  const before = await value.boundingBox();
   await value.click();
   const source = page.getByRole('complementary');
   await expect(source.getByRole('heading')).toHaveText('bank-reference.txt');
@@ -60,6 +61,9 @@ test('from sample documents to the exact words behind a conflict', async ({ page
     'Annual revenue (FY2025)',
     'passing through the account was approximately EUR 4.6 million',
   ]);
+  // What was clicked is marked and has not moved away.
+  await expect(value).toHaveAttribute('aria-current', 'true');
+  expect(Math.abs(((await value.boundingBox())?.y ?? 0) - (before?.y ?? 0))).toBeLessThan(4);
   await expect(source.locator('mark').first()).toBeInViewport();
   await expectAccessible(page);
 

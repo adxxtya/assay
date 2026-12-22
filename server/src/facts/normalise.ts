@@ -18,12 +18,8 @@ export function normalise(type: ValueType, value: string): string | null {
       const amount = parseAmount(value);
       return amount && String(amount.amount);
     }
-    case 'percent': {
-      const found = [...value.matchAll(/(?<![\d.,])(-?\d+(?:[.,]\d+)?)\s*(?:%|per ?cent)/gi)];
-      const rates = new Set(found.map((match) => Number(match[1]?.replace(',', '.'))));
-      // "2% above base, now 5%" states two rates, and picking one would be a guess.
-      return rates.size === 1 ? `${[...rates][0]}%` : null;
-    }
+    case 'percent':
+      return readPercent(value);
     case 'date':
       return parseDate(value)?.iso ?? null;
     case 'identifier':
@@ -137,13 +133,29 @@ function readDigits(text: string): string {
  */
 export function isNegative(before: string): boolean {
   const text = before.replace(CURRENCY_BEFORE, '');
-  if (/(?:^|[\s:(|])[-−]$/.test(text)) return true;
-  return (
-    /\(\s*$/.test(text) &&
-    !/\b(?:euros?|pounds?|dollars?|rupees|dirhams|sterling|hundred|thousand|lakhs?|million|crores?|billion)\s*\(\s*$/i.test(
-      text,
-    )
-  );
+  return SIGN.test(text) || (/\(\s*$/.test(text) && !SPELLED_OUT.test(text));
+}
+
+/** A minus sign, as opposed to the hyphen in "TL-2024" or "5-7". */
+const SIGN = /(?:^|[\s:(|])[-−]$/;
+const RANGE = /\d\s*%?\s*[-–—−]\s*$/;
+const SPELLED_OUT =
+  /\b(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\w{3,5}teen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)\b[a-z\s-]{0,80}\(\s*$/i;
+
+/** Whether the text just before a figure makes it the end of a range, or below zero. */
+export const isSignedOrRange = (before: string): boolean => SIGN.test(before) || RANGE.test(before);
+
+function readPercent(value: string): string | null {
+  const rates = new Set<number>();
+  for (const match of value.matchAll(/(?<![\d.,])(\d+(?:[.,]\d+)?)\s*(?:%|per ?cent)/gi)) {
+    const before = value.slice(0, match.index);
+    // "5-7%" is not a rate, and "(5%)" could be a loss or an aside.
+    if (RANGE.test(before) || before.trim() === '(') return null;
+    const rate = Number(match[1]?.replace(',', '.'));
+    rates.add(SIGN.test(before) ? -rate : rate);
+  }
+  // "2% above base, now 5%" states two rates, and picking one would be a guess.
+  return rates.size === 1 ? `${[...rates][0]}%` : null;
 }
 
 export function parseAmount(value: string): Amount | null {

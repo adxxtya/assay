@@ -73,6 +73,23 @@ describe('reading values', () => {
   });
 });
 
+test.each([
+  ['percent', '5.75%', '5.75%'],
+  ['percent', 'Fixed at 5.75% per annum', '5.75%'],
+  ['percent', '-3%', '-3%'],
+  ['percent', '−3%', '-3%'],
+  ['percent', '5-7%', null],
+  ['percent', '5% – 7%', null],
+  ['percent', '(3%)', null],
+  ['percent', '2% above base, now 5%', null],
+  ['money', 'EUR −420,000', 'EUR -420000'],
+  ['money', 'Loss in million (420,000)', '? -420000'],
+  ['money', 'Loss in euros (EUR 420,000)', 'EUR -420000'],
+  ['money', 'Twenty-five thousand euros (EUR 25,000)', 'EUR 25000'],
+] as const)('sign and range, %s: %s', (type, text, expected) => {
+  expect(normalise(type, text)).toBe(expected);
+});
+
 describe('deciding whether two values agree', () => {
   test.each<[string, string, string, 'same' | 'equivalent' | 'different']>([
     ['company_name', 'Marlowe & Finch Ltd', 'Marlowe and Finch Limited', 'equivalent'],
@@ -113,6 +130,20 @@ describe('deciding whether two values agree', () => {
     expect(note('revenue', 'EUR 4,850,000', 'EUR 4,580,000')).toBe('EUR 270,000 apart (5.6%).');
     expect(note('licence_expiry', '28 February 2027', '28 February 2026')).toBe('365 days apart.');
   });
+});
+
+test('a misspelling is explained once, however many ways the right name is written', () => {
+  const { rows } = compare(
+    ['a', 'b', 'c'].map((id) => ({ id, tag: id.toUpperCase(), name: `${id}.txt` })),
+    [
+      fact('a', 'company_name', 'Marlowe & Finch Ltd'),
+      fact('b', 'company_name', 'Marlowe and Finch Limited'),
+      fact('c', 'company_name', 'Marlowe Finch Ltd'),
+    ],
+  );
+  expect(rows.map((row) => [row.verdict, row.note])).toEqual([
+    ['conflict', 'Document A has “and” or “&”, document C does not.'],
+  ]);
 });
 
 describe('grouping documents by company', () => {
@@ -244,6 +275,16 @@ describe('hostile input stays cheap', () => {
       fact(index % 2 ? 'a' : 'b', 'revenue', `EUR ${index + 1}`),
     );
     within(2_000, () => expect(verdictOf(facts, 'revenue')).toEqual(['conflict']));
+  });
+
+  test('hundreds of addresses in each of several documents', () => {
+    const many = ['a', 'b', 'c', 'd'].flatMap((id) =>
+      Array.from({ length: 500 }, (_, index) =>
+        fact(id, 'registered_address', `${id}${index} ${'Long Winding Road '.repeat(20)}`),
+      ),
+    );
+    const documents = ['a', 'b', 'c', 'd'].map((id) => ({ id, tag: id, name: id }));
+    expect(compare(documents, many).rows[0]?.verdict).toBe('conflict');
   });
 
   test('a line of spaces after a label', () => {

@@ -32,7 +32,11 @@ export function SourcePane({ source, onClose }: { source: OpenedSource; onClose:
 
   useEffect(() => {
     if (!loaded || !citation) return;
-    mark.current?.scrollIntoView({ block: 'center' });
+    const page = mark.current?.closest('.page');
+    if (!mark.current || !page) return;
+    // Not scrollIntoView, which would move the report behind the pane as well.
+    const [target, frame] = [mark.current.getBoundingClientRect(), page.getBoundingClientRect()];
+    page.scrollTop += target.top - frame.top - (frame.height - target.height) / 2;
   }, [loaded, citation]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: focus follows each new source, not only the first.
