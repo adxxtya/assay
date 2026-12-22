@@ -139,11 +139,20 @@ export function isNegative(before: string): boolean {
 /** A minus sign, as opposed to the hyphen in "TL-2024" or "5-7". */
 const SIGN = /(?:^|[\s:(|])[-−]$/;
 const RANGE = /\d\s*%?\s*[-–—−]\s*$/;
-const SPELLED_OUT =
-  /\b(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\w{3,5}teen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)\b[a-z\s-]{0,80}\(\s*$/i;
+const NUMBER_WORD =
+  'one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|lakhs?|million|crores?|billion';
+/** Nothing but the amount in words: "year one (420,000)" and "one-off items (420,000)" are losses. */
+const SPELLED_OUT = new RegExp(
+  `(?:^|[:\\s])(?:${NUMBER_WORD})(?:[\\s-]+(?:and\\s+)?(?:${NUMBER_WORD}))+(?:\\s+(?:euros?|pounds?(?: sterling)?|(?:us )?dollars?|rupees|dirhams))?\\s*\\(\\s*$`,
+  'i',
+);
 
 /** Whether the text just before a figure makes it the end of a range, or below zero. */
 export const isSignedOrRange = (before: string): boolean => SIGN.test(before) || RANGE.test(before);
+
+/** "5-7%", "5% - 7%", "EUR 5 - EUR 7". In "5  -7" the dash is the next column's minus sign. */
+export const startsRange = (after: string): boolean =>
+  /^(?:\s*%)?(?:[-–—−]\s*|\s+[-–—−]\s+)(?:[a-z]{2,3}\s*|[€£₹$]\s*)?\d/i.test(after);
 
 function readPercent(value: string): string | null {
   const rates = new Set<number>();

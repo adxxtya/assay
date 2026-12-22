@@ -85,6 +85,9 @@ test.each([
   ['money', 'EUR −420,000', 'EUR -420000'],
   ['money', 'Loss in million (420,000)', '? -420000'],
   ['money', 'Loss in euros (EUR 420,000)', 'EUR -420000'],
+  ['money', 'one-off items (420,000)', '? -420000'],
+  ['money', 'year one (420,000)', '? -420000'],
+  ['money', 'Five million euros (EUR 5,000,000)', 'EUR 5000000'],
   ['money', 'Twenty-five thousand euros (EUR 25,000)', 'EUR 25000'],
 ] as const)('sign and range, %s: %s', (type, text, expected) => {
   expect(normalise(type, text)).toBe(expected);

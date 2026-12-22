@@ -1,6 +1,6 @@
 import type { CheckResult, Citation, Segment, ValueType } from '@assay/shared';
 import { fieldById, fieldByName } from './catalogue.ts';
-import { isNegative, isSignedOrRange, LEADING_SCALE, normalise } from './normalise.ts';
+import { isNegative, isSignedOrRange, LEADING_SCALE, normalise, startsRange } from './normalise.ts';
 
 /** What a provider says it found. Untrusted until every check here passes. */
 export interface Claim {
@@ -157,8 +157,9 @@ function changesMeaning(
     return /[\p{L}\p{N}][-/]$/u.test(before) || /^[-/][\p{L}\p{N}]/u.test(after);
   if (type !== 'percent' && type !== 'money' && type !== 'number') return false;
   // "5" and "7" are both in "5-7 million", and neither is what it says.
-  if (isSignedOrRange(before) || /^[-–—−]\d/.test(after)) return true;
-  if (type === 'percent') return false;
+  if (isSignedOrRange(before) || (sameLine && startsRange(after))) return true;
+  // "(5%)" alone in brackets may be a loss, so it has to be claimed as it is written.
+  if (type === 'percent') return /\(\s*$/.test(before) && /^\s*\)/.test(after);
   // A lone "m" on the next line is a list marker; "million" there is the rest of the figure.
   const scale = LEADING_SCALE.exec(after)?.[0].trim();
   return isNegative(before) || (scale !== undefined && (sameLine || scale.length > 2));

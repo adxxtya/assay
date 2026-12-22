@@ -120,16 +120,29 @@ describe('an unsupported claim is refused by the check that should catch it', ()
     ).toBeNull();
   });
 
-  test.each(['5%', '7%'])('one end of a range: %s', (value) => {
-    const claim = { ...honest, field: 'interest_rate', type: 'percent' as const, value };
-    const line = 'Interest rate: 5%-7%';
-    const quote = line.slice(0, line.indexOf(value) + value.length);
-    const { citation } = verify(
-      { ...claim, label: null, period: null, segment: 0, quote },
-      'doc',
-      segmentsOf(line),
-    );
-    expect(citation).toBeNull();
+  test.each([
+    ['5%', '5%-7%', false],
+    ['7%', '5%-7%', false],
+    ['5%', '5% - 7%', false],
+    ['7%', '5% – 7%', false],
+    ['5%', '(5%)', false],
+    ['5%', '5% -7%', true],
+    ['EUR 5', 'EUR 5 - EUR 7 million', false],
+    ['EUR 420,000', 'EUR 420,000  -390,000', true],
+  ])('a range or a sign beside the value: %s in "%s"', (value, text, supported) => {
+    const line = `Stated: ${text}`;
+    const percent = value.endsWith('%');
+    const claim = {
+      ...honest,
+      field: percent ? 'interest_rate' : 'revenue',
+      type: percent ? ('percent' as const) : ('money' as const),
+      value,
+      quote: line.slice(0, line.indexOf(value) + value.length),
+      label: null,
+      period: null,
+      segment: 0,
+    };
+    expect(verify(claim, 'doc', segmentsOf(line)).citation !== null).toBe(supported);
   });
 
   test('a value filed under a field its label does not name', () => {
