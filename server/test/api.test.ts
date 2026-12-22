@@ -190,6 +190,16 @@ describe('other document sets', () => {
     expect(twice.accepted).toEqual([]);
     expect(twice.duplicates[0]?.id).toBe(once.accepted[0]?.id);
   });
+
+  test('nor when two uploads of it arrive together', async () => {
+    const both = await Promise.all(
+      ['one.txt', 'two.txt', 'three.txt'].map((name) =>
+        app.upload({ [name]: 'Company name: Gamma' }),
+      ),
+    );
+    expect(both.flatMap((response) => response.accepted)).toHaveLength(1);
+    expect(both.flatMap((response) => response.duplicates)).toHaveLength(2);
+  });
 });
 
 describe('what the AI provider is shown', () => {
@@ -335,8 +345,12 @@ describe('the edges of the API', () => {
     const limited = await startApp(mockProvider, { RATE_LIMIT_PER_MINUTE: '2' });
     const statuses: number[] = [];
     for (let i = 0; i < 3; i++) statuses.push((await limited.post('/samples/none')).status);
-    await limited.close();
     expect(statuses).toEqual([404, 404, 429]);
+    const reads = await Promise.all(
+      Array.from({ length: 21 }, () => fetch(`${limited.base}/analyses`)),
+    );
+    expect(reads.map((response) => response.status).sort()).toEqual([...Array(20).fill(200), 429]);
+    await limited.close();
   });
 
   test('the database itself refuses a fact without a source', async () => {

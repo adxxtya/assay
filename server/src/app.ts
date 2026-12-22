@@ -26,25 +26,12 @@ export function createApp(config: Config, database: Database, provider: Analysis
     response.setHeader('X-Request-Id', response.locals.requestId);
     next();
   });
-  app.use(helmet());
+  // Styles come from one file, so nothing needs to be allowed inline.
+  app.use(helmet({ contentSecurityPolicy: { directives: { styleSrc: ["'self'"] } } }));
   app.use('/api', sameOriginOnly(config));
 
-  const writes = rateLimit({
-    windowMs: 60_000,
-    limit: config.rateLimitPerMinute,
-    standardHeaders: true,
-    legacyHeaders: false,
-    skip: (request) => request.method === 'GET',
-    handler: (_request, _response, next) =>
-      next(
-        new AppError(
-          429,
-          'rate_limited',
-          'Too many requests in a short time. Wait a minute and try again.',
-        ),
-      ),
-  });
-  app.use('/api', writes);
+  app.use('/api', limitRequests(config.rateLimitPerMinute, false));
+  app.use('/api', limitRequests(config.rateLimitPerMinute * READS_PER_WRITE, true));
   app.use('/api/analyses', express.json({ limit: '16kb' }));
 
   app.get('/api/health', (_request, response) => {
@@ -65,6 +52,26 @@ export function createApp(config: Config, database: Database, provider: Analysis
   app.use(errorHandler);
   return app;
 }
+
+/** Reading is cheap but not free: reopening an analysis works its comparison out again. */
+const READS_PER_WRITE = 10;
+
+const limitRequests = (limit: number, reads: boolean): RequestHandler =>
+  rateLimit({
+    windowMs: 60_000,
+    limit,
+    standardHeaders: true,
+    legacyHeaders: false,
+    skip: (request) => (request.method === 'GET') !== reads,
+    handler: (_request, _response, next) =>
+      next(
+        new AppError(
+          429,
+          'rate_limited',
+          'Too many requests in a short time. Wait a minute and try again.',
+        ),
+      ),
+  });
 
 /**
  * There are no accounts, so any web page the user visits could otherwise post
