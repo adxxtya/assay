@@ -86,7 +86,7 @@ OCR. Two providers share one interface: offline rules (the default) and Claude.
 
 ## Tests
 
-`pnpm test` runs 185 server tests and `pnpm test:e2e` runs 8 in a browser against the built app, with
+`pnpm test` runs 214 server tests and `pnpm test:e2e` runs 8 in a browser against the built app, with
 accessibility checks. They use the real server, database and parsers. Only the hosted model is replaced.
 
 ## AI disclosure
