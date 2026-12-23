@@ -26,7 +26,11 @@ export async function extractImage(bytes: Uint8Array): Promise<Extraction> {
       throw new RejectedFile('unreadable_image', 'This image is damaged and could not be read.');
     });
     const segments = toSegments(
-      data.text.split('\n').map((text, index) => ({ page: 1, line: index + 1, text })),
+      data.text
+        .split('\n')
+        // A stamp or a speck of dust can come back as a stray mark on a line of its own.
+        .filter((text) => /[\p{L}\p{N}]/u.test(text))
+        .map((text, index) => ({ page: 1, line: index + 1, text })),
     );
     const confidence = Math.round(data.confidence);
     if (segments.length === 0 || confidence < UNREADABLE_BELOW) {

@@ -7,7 +7,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Resvg } from '@resvg/resvg-js';
-import { PDFDocument, type PDFFont, type PDFPage, rgb, StandardFonts } from 'pdf-lib';
+import { PDFDocument, type PDFFont, type PDFPage, type RGB, rgb, StandardFonts } from 'pdf-lib';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../samples');
 const FIXED_DATE = new Date('2026-01-01T00:00:00Z');
@@ -34,7 +34,19 @@ function wrap(text: string, font: PDFFont, size: number, width: number): string[
   return line ? [...lines, line] : lines;
 }
 
-async function pdf(title: string, subtitle: string, blocks: Block[]): Promise<Uint8Array> {
+interface Look {
+  accent: RGB;
+  /** Fields in ruled boxes under a solid heading, as on a bank's own form. */
+  form?: boolean;
+}
+
+/** The words are drawn in the same order whatever the look, so the text read back does not change. */
+async function pdf(
+  title: string,
+  subtitle: string,
+  { accent, form = false }: Look,
+  blocks: Block[],
+): Promise<Uint8Array> {
   const document = await PDFDocument.create();
   document.setTitle(title);
   document.setCreationDate(FIXED_DATE);
@@ -42,7 +54,11 @@ async function pdf(title: string, subtitle: string, blocks: Block[]): Promise<Ui
   const regular = await document.embedFont(StandardFonts.Helvetica);
   const bold = await document.embedFont(StandardFonts.HelveticaBold);
   const left = 56;
+  const width = 483;
   const ink = rgb(0.1, 0.12, 0.14);
+  const muted = rgb(0.36, 0.4, 0.44);
+  const white = rgb(1, 1, 1);
+  const inset = form ? left + 10 : left;
   let page: PDFPage = document.addPage([595, 842]);
   let y = 780;
   const room = (needed: number) => {
@@ -50,35 +66,62 @@ async function pdf(title: string, subtitle: string, blocks: Block[]): Promise<Ui
     page = document.addPage([595, 842]);
     y = 780;
   };
-  const write = (text: string, x: number, font: PDFFont, size: number) =>
-    page.drawText(text, { x, y, font, size, color: ink });
+  const write = (text: string, x: number, font: PDFFont, size: number, color = ink) =>
+    page.drawText(text, { x, y, font, size, color });
+  const box = (
+    height: number,
+    below: number,
+    look: { color?: RGB; borderColor?: RGB; opacity?: number },
+  ) =>
+    page.drawRectangle({
+      x: left,
+      y: y - below,
+      width,
+      height,
+      borderWidth: look.borderColor ? 0.6 : 0,
+      ...look,
+    });
 
-  write(title, left, bold, 17);
+  page.drawRectangle({
+    x: 0,
+    y: form ? 736 : 832,
+    width: 595,
+    height: form ? 106 : 10,
+    color: accent,
+  });
+  write(title, left, bold, form ? 20 : 17, form ? white : accent);
   y -= 18;
-  write(subtitle, left, regular, 9.5);
-  y -= 30;
+  write(subtitle, left, regular, 9.5, form ? white : muted);
+  y -= form ? 48 : 30;
   for (const block of blocks) {
     if ('heading' in block) {
       room(60);
       y -= 8;
-      write(block.heading, left, bold, 11.5);
-      y -= 20;
+      if (form) box(22, 7, { color: accent, opacity: 0.12 });
+      write(block.heading, inset, bold, 11.5, accent);
+      y -= form ? 24 : 20;
     } else if ('pairs' in block) {
       for (const [label, value] of block.pairs) {
-        room(20);
-        write(`${label}: ${value}`, left, regular, 10.5);
-        y -= 18;
+        room(24);
+        if (form) box(22, 7, { borderColor: rgb(0.74, 0.78, 0.82) });
+        write(`${label}:`, inset, regular, 10.5, muted);
+        write(value, inset + regular.widthOfTextAtSize(`${label}: `, 10.5), bold, 10.5);
+        y -= form ? 22 : 18;
       }
-      y -= 6;
+      y -= form ? 12 : 6;
     } else if ('table' in block) {
       block.table.forEach((row, index) => {
-        room(20);
+        room(22);
+        if (index % 2 === 0) box(20, 6, { color: accent, opacity: index === 0 ? 1 : 0.07 });
+        const font = index === 0 ? bold : regular;
         row.forEach((cell, column) => {
-          write(cell, column === 0 ? left : 230 + column * 95, index === 0 ? bold : regular, 10.5);
+          const x =
+            column === 0 ? left + 8 : 300 + column * 110 - font.widthOfTextAtSize(cell, 10.5);
+          write(cell, x, font, 10.5, index === 0 ? white : ink);
         });
-        y -= 18;
+        y -= 20;
       });
-      y -= 6;
+      y -= 12;
     } else {
       for (const line of wrap(block.prose, regular, 10.5, 480)) {
         room(18);
@@ -91,6 +134,7 @@ async function pdf(title: string, subtitle: string, blocks: Block[]): Promise<Ui
   return document.save();
 }
 
+/** A certificate with a border, a crest and a seal. None of the ornament contains words. */
 function licenceImage(): Uint8Array {
   const rows: [string, string][] = [
     ['Licensee', 'Marlowe Finch Trading Ltd'],
@@ -104,16 +148,29 @@ function licenceImage(): Uint8Array {
   const lines = rows
     .map(
       ([label, value], index) =>
-        `<text x="110" y="${400 + index * 82}" font-size="33">${label}: ${value}</text>`,
+        `<text x="150" y="${590 + index * 88}" font-size="33" fill="#4a5752">${label}: <tspan fill="#14211c" font-weight="700">${value}</tspan></text>
+         <line x1="150" x2="1090" y1="${614 + index * 88}" y2="${614 + index * 88}" stroke="#c9d3cd" stroke-width="1.5"/>`,
     )
     .join('');
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="1120" font-family="Arial, Liberation Sans, DejaVu Sans, sans-serif" fill="#1b1f22">
-    <rect width="1240" height="1120" fill="#fbfbf8"/>
-    <rect x="40" y="40" width="1160" height="1040" fill="none" stroke="#3d5a52" stroke-width="5"/>
-    <text x="620" y="170" font-size="58" font-weight="700" text-anchor="middle">Trade Licence</text>
-    <text x="620" y="235" font-size="28" text-anchor="middle">Specimen issued for software testing only</text>
-    <line x1="110" y1="290" x2="1130" y2="290" stroke="#3d5a52" stroke-width="3"/>
+  const rays = Array.from({ length: 48 }, (_, index) => {
+    const angle = (index / 48) * Math.PI * 2;
+    const radius = index % 2 ? 76 : 88;
+    return `${620 + Math.cos(angle) * radius},${1340 + Math.sin(angle) * radius}`;
+  }).join(' ');
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="1560" font-family="Arial, Liberation Sans, DejaVu Sans, sans-serif">
+    <rect width="1240" height="1560" fill="#fbfcf9"/>
+    <rect x="36" y="36" width="1168" height="1488" fill="none" stroke="#1f5e4c" stroke-width="14"/>
+    <rect x="62" y="62" width="1116" height="1436" fill="none" stroke="#b08a3e" stroke-width="3"/>
+    <rect x="74" y="74" width="1092" height="1412" fill="none" stroke="#1f5e4c" stroke-width="1.5"/>
+    <path d="M620 130 l66 22 v52 c0 44 -30 72 -66 90 c-36 -18 -66 -46 -66 -90 v-52 z" fill="#1f5e4c"/>
+    <path d="M584 204 q18 -16 36 0 t36 0 M584 228 q18 -16 36 0 t36 0" fill="none" stroke="#fbfcf9" stroke-width="7"/>
+    <text x="620" y="400" font-family="Georgia, Liberation Serif, DejaVu Serif, serif" font-size="78" font-weight="700" text-anchor="middle" fill="#1f5e4c">Trade Licence</text>
+    <text x="620" y="460" font-size="30" text-anchor="middle" fill="#4a5752">Specimen issued for software testing only</text>
+    <line x1="420" y1="500" x2="820" y2="500" stroke="#b08a3e" stroke-width="4"/>
     ${lines}
+    <polygon points="${rays}" fill="#b08a3e"/>
+    <circle cx="620" cy="1340" r="60" fill="none" stroke="#fbfcf9" stroke-width="3"/>
+    <path d="M620 1298 l11 27 29 2 -22 19 7 28 -25 -15 -25 15 7 -28 -22 -19 29 -2 z" fill="#fbfcf9"/>
   </svg>`;
   return new Resvg(svg, { font: { loadSystemFonts: true } }).render().asPng();
 }
@@ -124,6 +181,7 @@ async function onboardingPack(): Promise<void> {
     await pdf(
       'Business Account Application Form',
       'Synthetic document. No real company or person.',
+      { accent: rgb(0.08, 0.2, 0.42), form: true },
       [
         { heading: 'Section 1: The business' },
         {
@@ -208,28 +266,33 @@ third party without our written consent.
 async function peerCompanies(): Promise<void> {
   save(
     'companies/alder-freight.pdf',
-    await pdf('Alder Freight plc', 'Summary of annual results. Synthetic document.', [
-      {
-        pairs: [
-          ['Company name', 'Alder Freight plc'],
-          ['Reporting currency', 'EUR'],
-        ],
-      },
-      {
-        table: [
-          ['Item', 'FY2025', 'FY2024'],
-          ['Revenue', '18,400,000', '17,250,000'],
-          ['Net profit', '1,104,000', '1,380,000'],
-          ['Total assets', '12,900,000', '12,100,000'],
-          ['Total liabilities', '8,385,000', '7,300,000'],
-          ['Cash', '940,000', '1,310,000'],
-        ],
-      },
-      {
-        prose:
-          'Revenue grew while margins narrowed, which the directors attribute to fuel costs. The company must maintain a minimum cash balance of EUR 500,000 under its existing loan terms.',
-      },
-    ]),
+    await pdf(
+      'Alder Freight plc',
+      'Summary of annual results. Synthetic document.',
+      { accent: rgb(0.55, 0.22, 0.1) },
+      [
+        {
+          pairs: [
+            ['Company name', 'Alder Freight plc'],
+            ['Reporting currency', 'EUR'],
+          ],
+        },
+        {
+          table: [
+            ['Item', 'FY2025', 'FY2024'],
+            ['Revenue', '18,400,000', '17,250,000'],
+            ['Net profit', '1,104,000', '1,380,000'],
+            ['Total assets', '12,900,000', '12,100,000'],
+            ['Total liabilities', '8,385,000', '7,300,000'],
+            ['Cash', '940,000', '1,310,000'],
+          ],
+        },
+        {
+          prose:
+            'Revenue grew while margins narrowed, which the directors attribute to fuel costs. The company must maintain a minimum cash balance of EUR 500,000 under its existing loan terms.',
+        },
+      ],
+    ),
   );
   save(
     'companies/brindle-foods.csv',
@@ -309,24 +372,29 @@ async function facilityPack(): Promise<void> {
     'This clause is included so that the sample is long enough to be split into several parts when it is read. It creates no right and records no fact, and a reader looking for terms can pass over it.';
   save(
     'facility/facility-agreement.pdf',
-    await pdf('Term Facility Agreement', 'Synthetic document. Not a contract.', [
-      {
-        pairs: [
-          ['Borrower', 'Tolka Couriers Limited'],
-          ['Lender', 'Harbour & Vale Savings Bank'],
-          ['Agreement date', '2 February 2026'],
-          ['Facility amount', 'EUR 1,200,000'],
-          ['Interest rate', '5.75%'],
-          ['Maturity date', '31 March 2031'],
-          ['Governing law', 'Ireland'],
-        ],
-      },
-      ...CLAUSES.flatMap(([heading, prose], index): Block[] => [
-        { heading: `${index + 1}. ${heading}` },
-        { prose },
-        ...Array.from({ length: 5 }, (): Block => ({ prose: boilerplate })),
-      ]),
-    ]),
+    await pdf(
+      'Term Facility Agreement',
+      'Synthetic document. Not a contract.',
+      { accent: rgb(0.1, 0.12, 0.14) },
+      [
+        {
+          pairs: [
+            ['Borrower', 'Tolka Couriers Limited'],
+            ['Lender', 'Harbour & Vale Savings Bank'],
+            ['Agreement date', '2 February 2026'],
+            ['Facility amount', 'EUR 1,200,000'],
+            ['Interest rate', '5.75%'],
+            ['Maturity date', '31 March 2031'],
+            ['Governing law', 'Ireland'],
+          ],
+        },
+        ...CLAUSES.flatMap(([heading, prose], index): Block[] => [
+          { heading: `${index + 1}. ${heading}` },
+          { prose },
+          ...Array.from({ length: 5 }, (): Block => ({ prose: boilerplate })),
+        ]),
+      ],
+    ),
   );
   save(
     'facility/amendment-letter.txt',
