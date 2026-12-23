@@ -1,34 +1,40 @@
 /*
- * Colour is a legend here, not decoration. Each one means a single thing:
- *   yellow  copied from a document
- *   violet  written by AI
- *   red     documents disagree, or something failed
- *   green   documents agree
+ * The setting is an auditor's desk. Colour is a legend, and each one means a single thing:
+ *   yellow  copied from a document (the highlighter)
+ *   red     documents disagree, or something failed (the red pencil)
+ *   violet  written by a model
+ *   green   the desk itself: navigation, actions, and values that agree
+ * Paper has square corners. Things you press have 6px ones.
  */
 :root {
-  --ink: #17222e;
-  --ink-soft: #55616e;
-  --line: #ccd4db;
-  --line-soft: #e2e7eb;
-  --desk: #eaeef1;
-  --paper: #ffffff;
-  --mark: #ffdf3d;
-  --mark-soft: #fff3b0;
-  --ai: #4a3fb5;
-  --ai-soft: #f0effb;
-  --ai-line: #cfcbf0;
-  --conflict: #b3261e;
-  --conflict-soft: #fdf0ee;
-  --agree: #1c6b45;
-  --focus: #0b5fff;
+  --green: #123c31;
+  --green-deep: #0c2b23;
+  --green-mid: #1f5e4c;
+  --green-pale: #b9d3c8;
+  --ink: #13231d;
+  --ink-soft: #475a52;
+  --desk: #dfe9e4;
+  --bar: #edf4f0;
+  --paper: #fcfefd;
+  --line: #b7c8c0;
+  --line-soft: #d5e1db;
+  --mark: #ffe04a;
+  --red: #b3201a;
+  --red-soft: #fae7e4;
+  --violet: #4c39ad;
+  --violet-soft: #ebe8fa;
+  --violet-line: #c6bfec;
 
-  --sans: "Schibsted Grotesk Variable", system-ui, sans-serif;
-  --mono: "JetBrains Mono Variable", ui-monospace, monospace;
+  --sans: "Archivo Variable", system-ui, sans-serif;
+  --mono: "Spline Sans Mono Variable", ui-monospace, monospace;
 
   --small: 0.8125rem;
   --body: 0.9375rem;
-  --lead: 1.125rem;
-  --title: 1.875rem;
+  --lead: 1.1875rem;
+  --title: 2.25rem;
+
+  --out: cubic-bezier(0.23, 1, 0.32, 1);
+  --shadow: 0 1px 1px rgb(12 43 35 / 0.1), 0 6px 14px -6px rgb(12 43 35 / 0.28);
 
   color-scheme: light;
 }
@@ -37,6 +43,10 @@
 *::before,
 *::after {
   box-sizing: border-box;
+}
+
+html {
+  scroll-padding-top: 1rem;
 }
 
 body {
@@ -50,12 +60,12 @@ body {
 h1,
 h2,
 h3,
-h4,
 p,
 ul,
 ol,
 dl,
 dd,
+figure,
 fieldset {
   margin: 0;
   padding: 0;
@@ -67,12 +77,44 @@ ol {
   list-style: none;
 }
 
-h2,
-h3,
-h4 {
+h1 {
+  max-width: 30ch;
+  font-size: var(--title);
+  font-weight: 750;
+  font-stretch: 112%;
+  letter-spacing: -0.025em;
+  line-height: 1.08;
+  text-wrap: balance;
+}
+
+h2 {
+  font-size: var(--lead);
+  font-weight: 700;
+  font-stretch: 106%;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+}
+
+h3 {
   font-size: var(--body);
   font-weight: 650;
-  line-height: 1.3;
+  line-height: 1.35;
+}
+
+p {
+  max-width: 70ch;
+  text-wrap: pretty;
+}
+
+a {
+  color: inherit;
+  text-decoration-color: var(--line);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 3px;
+}
+
+a:hover {
+  text-decoration-color: currentColor;
 }
 
 button,
@@ -91,12 +133,16 @@ button:disabled {
 }
 
 :focus-visible {
-  outline: 2px solid var(--focus);
+  outline: 2.5px solid var(--green-mid);
   outline-offset: 2px;
 }
 
 [tabindex="-1"]:focus {
   outline: none;
+}
+
+.mono {
+  font-family: var(--mono);
 }
 
 .quiet {
@@ -113,71 +159,92 @@ button:disabled {
   white-space: nowrap;
 }
 
-.button {
-  min-height: 2.25rem;
-  padding: 0 0.875rem;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--paper);
-  font-weight: 550;
+.clamp {
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+.button {
+  display: inline-flex;
+  gap: 0.5rem;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.5rem;
+  padding: 0 1rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--paper);
+  font-weight: 600;
+  white-space: nowrap;
+  transition:
+    transform 140ms var(--out),
+    background-color 140ms ease,
+    border-color 140ms ease;
+}
+
+.button:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
 .button:hover:not(:disabled) {
-  border-color: var(--ink);
+  border-color: var(--green);
 }
 
 .button.primary {
-  border-color: var(--ink);
-  background: var(--ink);
+  border-color: var(--green);
+  background: var(--green);
   color: #fff;
+}
+
+.button.primary:hover:not(:disabled) {
+  background: var(--green-mid);
 }
 
 .button.primary:disabled {
-  border-color: var(--line);
-  background: var(--line-soft);
-  color: var(--ink-soft);
+  border-color: transparent;
+  background: #c3d3cb;
+  color: #3b4d46;
 }
 
 .button.danger {
-  border-color: var(--conflict);
-  background: var(--conflict);
+  border-color: var(--red);
+  background: var(--red);
   color: #fff;
-}
-
-.text-button {
-  border: 0;
-  background: none;
-  text-decoration: underline;
-  text-underline-offset: 3px;
 }
 
 .icon-button {
   display: grid;
   flex: none;
   place-items: center;
-  width: 1.75rem;
-  height: 1.75rem;
+  width: 2.25rem;
+  height: 2.25rem;
   border: 0;
-  border-radius: 4px;
+  border-radius: 6px;
   background: none;
   color: var(--ink-soft);
 }
 
 .icon-button:hover {
-  background: var(--line-soft);
+  background: var(--desk);
   color: var(--ink);
 }
 
-.icon-button svg {
-  width: 1rem;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.75;
-  stroke-linecap: round;
+.text-button {
+  padding: 0.25rem 0;
+  border: 0;
+  background: none;
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: var(--line);
+  text-underline-offset: 3px;
 }
 
-/* Shaped like a divider tab in a paper file. */
+.text-button:hover {
+  text-decoration-color: currentColor;
+}
+
+/* The letter a document goes by, like an exhibit label. */
 .tag {
   display: inline-grid;
   flex: none;
@@ -185,52 +252,95 @@ button:disabled {
   min-width: 1.375rem;
   height: 1.375rem;
   padding: 0 0.25rem;
-  border-radius: 5px 5px 0 0;
   background: var(--ink);
   color: #fff;
   font-size: 0.75rem;
   font-weight: 700;
+  font-stretch: 90%;
   line-height: 1;
 }
 
-.clamp {
-  display: -webkit-box;
-  min-width: 0;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
+.quoted {
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+
+.quoted-text {
+  padding: 0.0625rem 0;
+  background: linear-gradient(var(--mark), var(--mark)) no-repeat 0 100% / 100% 0.42em;
+  box-decoration-break: clone;
+  overflow-wrap: anywhere;
+  transition: background-size 160ms var(--out);
+}
+
+.quoted:hover .quoted-text,
+.quoted:focus-visible .quoted-text,
+.quoted[aria-current] .quoted-text {
+  background-size: 100% 100%;
+}
+
+.quoted[aria-current] .quoted-text {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
+
+/* Circled with the red pencil: another document has something else here. */
+.ringed {
+  margin: 0 -0.15em;
+  padding: 0.05em 0.15em;
+  border: 2px solid var(--red);
+  border-radius: 48% 52% 55% 45% / 55% 48% 52% 45%;
+  color: var(--red);
+  font-weight: 700;
+}
+
+.disputed,
+.red-note,
+.error {
+  color: var(--red);
+}
+
+.red-note {
+  font-weight: 550;
 }
 
 .notice {
-  color: #7a4b00;
+  color: #6b4300;
   font-size: var(--small);
-}
-
-.error {
-  color: var(--conflict);
 }
 
 .banner {
   display: flex;
-  justify-content: space-between;
-  gap: 1rem;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  max-width: none;
+  margin-bottom: 1rem;
   padding: 0.75rem 1rem;
   border: 1px solid currentColor;
-  border-radius: 6px;
   background: var(--paper);
+  font-size: var(--body);
 }
 
-.nothing {
-  padding: 1rem 0;
-  color: var(--ink-soft);
+.nothing,
+.starting {
+  padding: 1.5rem 0;
+  font-size: var(--lead);
+}
+
+@media (max-width: 47.99rem) {
+  :root {
+    --title: 1.75rem;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
-    animation-duration: 0.01ms !important;
-    transition-duration: 0.01ms !important;
+    animation: none !important;
+    transition: none !important;
   }
 }

@@ -1,13 +1,14 @@
 import type { Analysis, Fact } from '@assay/shared';
 import { Fragment, useState } from 'react';
-import { isShared, outcome, type TableRow, toTable } from '../lib/table.ts';
-import { CATEGORIES } from '../lib/words.ts';
-import { type OpenSource, Quoted } from './Quoted.tsx';
-import { Tag } from './Tag.tsx';
+import { type OpenSource, Quoted } from '../../components/Quoted.tsx';
+import { Tag } from '../../components/Tag.tsx';
+import { isShared, outcome, type TableRow, toTable } from '../../lib/table.ts';
+import { CATEGORIES } from '../../lib/words.ts';
+import type { PartProps } from '../ReportPage.tsx';
 
 type Filter = 'conflicts' | 'shared' | 'all';
 
-export function ComparisonTable({ analysis, onOpen }: { analysis: Analysis; onOpen: OpenSource }) {
+export function Comparison({ analysis, onOpen }: PartProps) {
   const rows = toTable(analysis);
   const groups: Record<Filter, TableRow[]> = {
     conflicts: rows.filter((row) => row.verdict === 'conflict'),
@@ -33,9 +34,9 @@ export function ComparisonTable({ analysis, onOpen }: { analysis: Analysis; onOp
   const columns = analysis.documents.length + (judged ? 2 : 1);
 
   return (
-    <section className="block" aria-labelledby="comparison-title">
+    <section className="comparison" aria-labelledby="comparison-title">
       <div className="block-head">
-        <h3 id="comparison-title">{single ? 'Key values' : 'Comparison'}</h3>
+        <h2 id="comparison-title">{single ? 'Key values' : 'Side by side'}</h2>
         {!single && (
           <fieldset className="filter">
             <legend className="sr-only">Rows to show</legend>
@@ -64,7 +65,7 @@ export function ComparisonTable({ analysis, onOpen }: { analysis: Analysis; onOp
       ) : (
         // biome-ignore lint/a11y/noNoninteractiveTabindex: a wide table scrolls, and needs to by keyboard too.
         <section className="table-scroll" aria-label="Comparison table" tabIndex={0}>
-          <table className={analysis.documents.length > 5 ? 'many' : undefined}>
+          <table className={analysis.documents.length > 5 ? 'ledger many' : 'ledger'}>
             <thead>
               <tr>
                 <th scope="col">Field</th>

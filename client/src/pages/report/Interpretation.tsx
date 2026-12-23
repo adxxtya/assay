@@ -1,6 +1,7 @@
 import type { Analysis } from '@assay/shared';
-import { count, listOf, SEVERITIES } from '../lib/words.ts';
-import { Evidence, type OpenSource } from './Quoted.tsx';
+import { Evidence } from '../../components/Quoted.tsx';
+import { count, listOf, SEVERITIES } from '../../lib/words.ts';
+import type { PartProps } from '../ReportPage.tsx';
 
 /** Words that came from a document keep their colour, even inside someone else's sentence. */
 function markQuotes(text: string, factIds: string[], analysis: Analysis) {
@@ -23,9 +24,11 @@ function markQuotes(text: string, factIds: string[], analysis: Analysis) {
 }
 
 /** Everything in here was written by a model. It looks different so it reads different. */
-export function Interpretation({ analysis, onOpen }: { analysis: Analysis; onOpen: OpenSource }) {
+export function Interpretation({ analysis, onOpen }: PartProps) {
   const { summary, findings, droppedFindings } = analysis;
-  if (summary.length === 0 && findings.length === 0) return null;
+  if (summary.length === 0 && findings.length === 0) {
+    return <p className="nothing">Nothing was written about these facts.</p>;
+  }
   const citationsFor = (ids: string[]) =>
     ids.flatMap((id) => {
       const fact = analysis.facts.find((candidate) => candidate.id === id);
@@ -37,7 +40,7 @@ export function Interpretation({ analysis, onOpen }: { analysis: Analysis; onOpe
   return (
     <section className="interpretation" aria-labelledby="interpretation-title">
       <header>
-        <h3 id="interpretation-title">Interpretation</h3>
+        <h2 id="interpretation-title">Interpretation</h2>
         <p>
           {analysis.provider === 'mock'
             ? 'Written by offline rules standing in for an AI model.'
@@ -56,14 +59,14 @@ export function Interpretation({ analysis, onOpen }: { analysis: Analysis; onOpe
       <ul className="findings">
         {findings.map((finding) => (
           <li key={finding.id}>
-            <h4>
+            <h3>
               {finding.title}
               {finding.severity !== 'info' && (
                 <span className={`severity ${finding.severity}`}>
                   {SEVERITIES[finding.severity]} importance
                 </span>
               )}
-            </h4>
+            </h3>
             <p>{markQuotes(finding.explanation, finding.factIds, analysis)}</p>
             {finding.derivedFigures.length > 0 && (
               <p className="derived">Worked out, not quoted: {listOf(finding.derivedFigures)}</p>

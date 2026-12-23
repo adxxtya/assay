@@ -1,0 +1,99 @@
+.with-source {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.75rem;
+  align-items: start;
+}
+
+.source {
+  display: flex;
+  flex-direction: column;
+  background: var(--paper);
+  box-shadow: var(--shadow);
+}
+
+.source header {
+  display: flex;
+  gap: 0.75rem;
+  align-items: flex-start;
+  padding: 1rem 0.75rem 0.875rem 1.25rem;
+  border-bottom: 2px solid var(--green);
+}
+
+.source header > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.source h2 {
+  overflow-wrap: anywhere;
+}
+
+.source-text {
+  flex: 1;
+  padding: 1rem 1.25rem 2rem 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.source li[data-cited] .line-number {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+mark {
+  background: linear-gradient(var(--mark), var(--mark)) no-repeat 0 0 / 100% 100%;
+  color: inherit;
+  animation: highlight 320ms var(--out);
+}
+
+/* The highlighter is drawn across, so the eye lands on the words. */
+@keyframes highlight {
+  from {
+    background-size: 0 100%;
+  }
+}
+
+@media (min-width: 64rem) {
+  .with-source[data-source] {
+    grid-template-columns: minmax(0, 1fr) minmax(20rem, 27rem);
+  }
+
+  .source {
+    position: sticky;
+    top: 1.5rem;
+    height: calc(100dvh - 3rem);
+    transition:
+      opacity 180ms var(--out),
+      transform 180ms var(--out);
+
+    @starting-style {
+      opacity: 0;
+      transform: translateX(1.25rem);
+    }
+  }
+}
+
+/* Below that it comes up from the bottom, and what was clicked stays in view above it. */
+@media (max-width: 63.99rem) {
+  .source {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 3;
+    height: 50dvh;
+    box-shadow: 0 -8px 24px -8px rgb(12 43 35 / 0.45);
+    transition: transform 240ms cubic-bezier(0.32, 0.72, 0, 1);
+
+    @starting-style {
+      transform: translateY(100%);
+    }
+  }
+
+  .with-source[data-source] {
+    padding-bottom: 50dvh;
+  }
+
+  html:has(.source) {
+    scroll-padding-bottom: calc(50dvh + 1rem);
+  }
+}

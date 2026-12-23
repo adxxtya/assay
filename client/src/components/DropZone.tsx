@@ -1,4 +1,5 @@
 import { ACCEPTED_EXTENSIONS } from '@assay/shared';
+import { FilePlusIcon } from '@phosphor-icons/react';
 import { type DragEvent, type ReactNode, useRef, useState } from 'react';
 
 export function DropZone({
@@ -23,7 +24,8 @@ export function DropZone({
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: dropping is an extra; the button inside does the same job.
     <div
-      className={`dropzone${compact ? ' compact' : ''}${over ? ' over' : ''}`}
+      className={compact ? 'dropzone compact' : 'dropzone'}
+      data-over={over || undefined}
       onDragOver={(event) => {
         event.preventDefault();
         setOver(true);
@@ -31,15 +33,16 @@ export function DropZone({
       onDragLeave={() => setOver(false)}
       onDrop={drop}
     >
-      {children}
       <button
         type="button"
-        className={compact ? 'button' : 'button primary'}
+        className={compact ? 'dropzone-fill' : 'button primary'}
         disabled={busy}
         onClick={() => input.current?.click()}
       >
+        <FilePlusIcon size={compact ? 28 : 20} aria-hidden="true" />
         {busy ? 'Reading files…' : compact ? 'Add documents' : 'Choose documents'}
       </button>
+      {children}
       <input
         ref={input}
         type="file"

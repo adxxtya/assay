@@ -15,7 +15,7 @@
     "typecheck": "pnpm -r --parallel typecheck",
     "lint": "biome check .",
     "format": "biome check --write .",
-    "test": "pnpm --filter @assay/server test",
+    "test": "pnpm -r --parallel test",
     "test:e2e": "pnpm --filter @assay/client test:e2e",
     "samples": "pnpm --filter @assay/server samples",
     "db:reset": "pnpm --filter @assay/server db:reset"

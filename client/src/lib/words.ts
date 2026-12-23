@@ -1,4 +1,14 @@
-import type { Category, CheckId, DocumentKind, Severity, StageId, Verdict } from '@assay/shared';
+import type {
+  AnalysisListItem,
+  Category,
+  CheckId,
+  DocumentFormat,
+  DocumentKind,
+  DocumentSummary,
+  Severity,
+  StageId,
+  Verdict,
+} from '@assay/shared';
 
 export const KINDS: Record<DocumentKind, string> = {
   application_form: 'Application form',
@@ -60,3 +70,28 @@ export const listOf = (words: string[]) =>
 
 export const dateTime = (iso: string) =>
   new Date(iso).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
+
+export const METHODS: Record<DocumentFormat, string> = {
+  pdf: 'From the text inside the PDF',
+  text: 'As plain text',
+  csv: 'As a table, with each value beside its column heading',
+  image: 'By recognising the letters in the picture',
+};
+
+/** How a document came in, in a few words. */
+export const readAs = ({ format, pageCount, segmentCount, ocrConfidence }: DocumentSummary) =>
+  ({
+    pdf: `PDF, ${count(pageCount ?? 1, 'page')}`,
+    text: `Text, ${count(segmentCount, 'line')}`,
+    csv: `Table, ${count(segmentCount, 'row')}`,
+    image: `Scan, ${ocrConfidence}% sure`,
+  })[format];
+
+export const outcomeOf = ({ status, conflicts }: AnalysisListItem) =>
+  status === 'declined'
+    ? 'Not answerable'
+    : conflicts === null
+      ? 'Completed'
+      : conflicts === 0
+        ? 'No conflicts'
+        : count(conflicts, 'conflict');

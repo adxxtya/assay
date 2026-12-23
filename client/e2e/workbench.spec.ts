@@ -20,6 +20,11 @@ async function expectAccessible(page: Page) {
 }
 
 const report = (page: Page) => page.getByRole('article');
+const headline = (page: Page) => page.getByRole('heading', { level: 1 });
+const place = (page: Page, name: string) =>
+  page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name }).click();
+const part = (page: Page, name: string) =>
+  page.getByRole('navigation', { name: 'Parts of the report' }).getByRole('link', { name }).click();
 
 async function analyse(page: Page) {
   await page.getByRole('button', { name: /^Analyse \d/ }).click();
@@ -36,24 +41,27 @@ test.beforeEach(async ({ page, request }) => {
   const documents = (await (await request.get('/api/documents')).json()) as DocumentSummary[];
   for (const { id } of documents) await request.delete(`/api/documents/${id}`);
   await page.goto('/');
-  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await expect(headline(page)).toBeVisible();
 });
 
 test('from sample documents to the exact words behind a conflict', async ({ page }) => {
   await expectAccessible(page);
   await openSample(page, 'One applicant, four documents');
+  await expectAccessible(page);
   await analyse(page);
-  await expect(report(page).getByRole('heading', { level: 2 })).toHaveText(
-    '5 conflicts across 4 documents',
-  );
+  await expect(headline(page)).toHaveText('5 conflicts across 4 documents');
+  await expect(headline(page)).toBeFocused();
   await expectAccessible(page);
 
+  await part(page, 'Comparison');
   const revenue = page.getByRole('row', { name: /^Revenue/ });
   await expect(revenue).toContainText('EUR 4,850,000');
   await expect(revenue).toContainText('EUR 4,580,000');
   await expect(revenue).toContainText('Conflict');
+  await expectAccessible(page);
 
   const value = revenue.getByRole('button', { name: 'EUR 4.6 million' });
+  await value.scrollIntoViewIfNeeded();
   const before = await value.boundingBox();
   await value.click();
   const source = page.getByRole('complementary');
@@ -73,13 +81,30 @@ test('from sample documents to the exact words behind a conflict', async ({ page
   await expect(value).toBeFocused();
 });
 
+test('a conflict opens lined up, with only what differs ringed', async ({ page }) => {
+  await openSample(page, 'One applicant, four documents');
+  await analyse(page);
+  await report(page).getByRole('link', { name: 'Licence number' }).click();
+  await expect(page).toHaveURL(/\/conflicts#/);
+  const licence = page.locator('.conflicts > li').filter({ hasText: 'Licence number' });
+  await expect(licence.getByRole('heading')).toBeInViewport();
+  await expect(licence.locator('.ringed')).toHaveText(['71', '17']);
+  await expect(licence).toContainText('Same characters in a different order.');
+  await expectAccessible(page);
+
+  await licence.getByRole('button', { name: 'TL-2024-08817' }).click();
+  await expect(page.getByRole('complementary').locator('mark')).toContainText('TL-2024-08817');
+});
+
 test('interpretation is labelled as such and each finding links to its evidence', async ({
   page,
 }) => {
   await openSample(page, 'One applicant, four documents');
   await analyse(page);
+  await part(page, 'Interpretation');
   const interpretation = page.getByRole('region', { name: 'Interpretation' });
   await expect(interpretation).toContainText('standing in for an AI model');
+  await expectAccessible(page);
   const finding = interpretation
     .getByRole('listitem')
     .filter({ hasText: 'Licence number' })
@@ -94,15 +119,15 @@ test('planted false claims are caught and shown with the check that caught them'
   await openSample(page, 'One applicant, four documents');
   await page.getByRole('checkbox', { name: /Stress test/ }).check();
   await analyse(page);
+  await expect(headline(page)).toHaveText('5 conflicts across 4 documents');
+  await report(page).getByRole('link', { name: '8 claims rejected' }).click();
   await expect(page.getByRole('heading', { name: '8 claims rejected' })).toBeVisible();
   await expect(page.getByText('Line 99999 is not in this document.').first()).toBeVisible();
+  await expectAccessible(page);
+  await part(page, 'Interpretation');
   await expect(page.getByRole('region', { name: 'Interpretation' })).toContainText(
     '1 statement with no valid source was removed',
   );
-  await expect(report(page).getByRole('heading', { level: 2 })).toHaveText(
-    '5 conflicts across 4 documents',
-  );
-  await expectAccessible(page);
 });
 
 test('uploads what it can, says why it refused the rest, and copies safely', async ({ page }) => {
@@ -140,40 +165,58 @@ test('a question documents cannot answer is declined, with ones they can', async
   await openSample(page, 'One applicant, four documents');
   await page.getByLabel('What do you want to know?').fill('Should we approve this applicant?');
   await analyse(page);
-  await expect(
-    page.getByRole('heading', { name: 'The documents cannot answer this' }),
-  ).toBeVisible();
+  await expect(headline(page)).toHaveText('The documents cannot answer this');
   await expectAccessible(page);
   await report(page).getByRole('button').first().click();
-  await expect(page.getByRole('region', { name: 'Comparison', exact: true })).toBeVisible();
+  await expect(headline(page)).toHaveText('5 conflicts across 4 documents');
 });
 
-test('an analysis can be reopened, and goes when a document it used is deleted', async ({
+test('every page has an address, and an analysis goes with a document it used', async ({
   page,
 }) => {
   await openSample(page, 'Three companies');
   await analyse(page);
-  await expect(page.getByRole('heading', { name: '3 companies side by side' })).toBeVisible();
-
-  await page.reload();
-  await expect(report(page)).toBeHidden();
-  await page.getByRole('button', { name: 'Past analyses' }).click();
+  await expect(headline(page)).toHaveText('3 companies side by side');
   await expectAccessible(page);
-  await page.getByRole('dialog').getByRole('listitem').getByRole('button').first().click();
-  await expect(page.getByRole('heading', { name: '3 companies side by side' })).toBeVisible();
+  await part(page, 'Terms and gaps');
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Missing information' })).toBeVisible();
+  await expectAccessible(page);
+  const address = page.url();
 
-  await page.getByRole('button', { name: 'Delete brindle-foods.csv' }).click();
+  await place(page, 'How it checks');
+  await expect(headline(page)).toHaveText('How it checks');
+  await expectAccessible(page);
+  await page.goBack();
+  await expect(headline(page)).toHaveText('3 companies side by side');
+
+  await place(page, 'Past analyses');
+  await expect(page.getByText('No conflicts')).toBeVisible();
+  await expectAccessible(page);
+
+  await place(page, 'Documents');
+  await expect(page.getByRole('row', { name: /brindle-foods/ })).toContainText('1 analysis');
+  await expectAccessible(page);
+  await page.getByRole('link', { name: 'brindle-foods.csv' }).click();
+  await expect(page.getByRole('region', { name: 'Document text' })).toContainText('9,750,000');
+  await expectAccessible(page);
+  await page.getByRole('button', { name: 'Delete document' }).click();
   await page.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(headline(page)).toHaveText('Documents');
+  await expect(page.getByRole('row', { name: /brindle-foods/ })).toBeHidden();
+
+  await page.goto(address);
   await expect(report(page)).toBeHidden();
-  await page.getByRole('button', { name: 'Past analyses' }).click();
+  await expect(page.getByRole('link', { name: 'Start an analysis' })).toBeVisible();
+  await place(page, 'Past analyses');
   await expect(page.getByText('Nothing yet.')).toBeVisible();
 });
 
-test('only the latest thing asked for is shown', async ({ page }) => {
+test('a run goes on while other pages are read, and never replaces them', async ({ page }) => {
   await openSample(page, 'One applicant, four documents');
   await analyse(page);
 
-  // Hold the next run open until something else has been asked for.
+  // Hold the next run open until something else is on show.
   let release = () => {};
   const held = new Promise<void>((resolve) => {
     release = resolve;
@@ -182,34 +225,74 @@ test('only the latest thing asked for is shown', async ({ page }) => {
     if (route.request().method() === 'POST') await held;
     await route.continue().catch(() => {});
   });
-  await page.getByRole('button', { name: /^Analyse \d/ }).click();
+  await page.getByRole('button', { name: 'Ask something else' }).click();
+  await page.getByRole('button', { name: 'Compare everything' }).click();
+  await page.getByRole('button', { name: /^Analyse 4/ }).click();
   await expect(page.getByRole('button', { name: 'Stop' })).toBeVisible();
 
-  const cancelled = page.waitForEvent('requestfailed', (request) => request.method() === 'POST');
-  await page.getByRole('button', { name: 'Past analyses' }).click();
-  await expect(page.getByRole('dialog')).toContainText('application-form.pdf and 3 others');
-  await page.getByRole('dialog').getByRole('listitem').first().getByRole('button').click();
+  await place(page, 'Past analyses');
+  await expect(page.getByRole('link', { name: 'Analysis running' })).toBeVisible();
+  await page.getByRole('link', { name: /^Identify inconsistencies/ }).click();
   await expect(report(page)).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Stop' })).toBeHidden();
-  const shown = await report(page).innerText();
+  const [shown, address] = [await report(page).innerText(), page.url()];
 
+  release();
+  const ready = page.getByRole('link', { name: 'Your report is ready' });
+  await expect(ready).toBeVisible();
+  expect(page.url()).toBe(address);
+  expect(await report(page).innerText()).toBe(shown);
+  await ready.click();
+  await expect(report(page)).toContainText('Compare the information across all documents.');
+  await expect(ready).toBeHidden();
+});
+
+test('a run that is stopped shows nothing later', async ({ page }) => {
+  await openSample(page, 'One applicant, four documents');
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route('**/api/analyses', async (route) => {
+    await held;
+    await route.continue().catch(() => {});
+  });
+  await page.getByRole('button', { name: /^Analyse 4/ }).click();
+  const cancelled = page.waitForEvent('requestfailed', (request) => request.method() === 'POST');
+  await page.getByRole('button', { name: 'Stop' }).click();
   await cancelled;
   release();
-  expect(await report(page).innerText()).toBe(shown);
   await expect(page.getByRole('button', { name: /^Analyse 4/ })).toBeEnabled();
+  await expect(report(page)).toBeHidden();
+  await expect(page.getByRole('alert')).toBeHidden();
 });
 
 test('works on a phone without sideways scrolling', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
-  await openSample(page, 'One applicant, four documents');
-  await analyse(page);
-  const overflow = () =>
-    page.evaluate(
+  const expectToFit = async () => {
+    const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     );
-  expect(await overflow()).toBe(0);
+    expect(overflow, page.url()).toBe(0);
+  };
+  await expectToFit();
+  await openSample(page, 'One applicant, four documents');
+  await expectToFit();
+  await analyse(page);
+  await expectToFit();
+  for (const name of ['Conflicts', 'Terms and gaps', 'Interpretation', 'Checks', 'Comparison']) {
+    await part(page, name);
+    // The open tab is always in sight.
+    await expect(page.locator('.folder-tabs [aria-current]')).toBeInViewport({ ratio: 0.9 });
+    await expectToFit();
+  }
   await page.getByRole('button', { name: 'EUR 4,850,000' }).click();
   await expect(page.getByRole('complementary').locator('mark')).toBeInViewport();
-  expect(await overflow()).toBe(0);
+  await expectToFit();
   await expectAccessible(page);
+  await page.keyboard.press('Escape');
+  for (const name of ['Documents', 'Past analyses', 'How it checks']) {
+    await place(page, name);
+    await expect(headline(page)).toHaveText(name);
+    await expectToFit();
+  }
 });
