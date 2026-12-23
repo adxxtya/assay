@@ -14,6 +14,17 @@ export interface Claim {
   quote: string;
 }
 
+const NAMED: Record<ValueType, string> = {
+  money: 'an amount of money',
+  percent: 'a percentage',
+  number: 'a number',
+  date: 'a date',
+  identifier: 'a reference number',
+  name: 'a name',
+  address: 'an address',
+  text: 'text',
+};
+
 /** How many lines a single quote may run across. */
 const MAX_QUOTE_SEGMENTS = 6;
 
@@ -74,7 +85,7 @@ export function verify(
       'type_valid',
       normalise(claim.type, claim.value) !== null,
       `The value is a valid ${claim.type}.`,
-      `The value is not a valid ${claim.type}.`,
+      `The value cannot be read as ${NAMED[claim.type]}.`,
     ),
   ];
   const passed = checks.every((check) => check.passed);
