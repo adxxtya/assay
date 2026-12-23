@@ -11,6 +11,8 @@ pnpm dev        # http://localhost:5173
 Node 22.18 or newer. No database to install, no Docker, no API key. Choose _One applicant, four documents_
 and press _Analyse_. More in [SETUP.md](SETUP.md), and a six-minute walkthrough in [DEMO.md](DEMO.md).
 
+![Four documents on the desk, with the question box below them](docs/desk.png)
+
 ![Conflicts lined up with the differing characters ringed, beside the source document](docs/assay.png)
 
 ## The idea
@@ -45,7 +47,7 @@ between the model calls are plain code. [ARCHITECTURE.md](ARCHITECTURE.md) has t
 [docs/adr](docs/adr) the reasons.
 
 React 19 and Vite, Express 5 on Node running TypeScript directly, SQLite, `unpdf` for PDF and Tesseract for
-OCR. Two providers share one interface: offline rules (the default) and Claude.
+OCR. Three providers share one interface: offline rules (the default), OpenAI and Claude.
 
 ## Assumptions
 
@@ -66,16 +68,18 @@ OCR. Two providers share one interface: offline rules (the default) and Claude.
 - The API listens on this machine only, and refuses requests from other sites and unknown host names.
 - SQL is parameterised, replies are checked against a schema, and errors carry an id instead of details.
 - Copied tables cannot run as spreadsheet formulas, and copied reports cannot carry links or HTML from a document.
-- With the offline provider nothing leaves the machine. With Claude, document text goes to Anthropic, and the
-  side bar says so.
+- With the offline provider nothing leaves the machine. With OpenAI or Claude, document text
+  goes to that company, and the side bar says so. OpenAI is asked to store nothing.
 
 ## Known limitations
 
 - **The offline provider is not an AI model.** It reads labelled fields, table rows and some sentence patterns.
   Free-flowing prose will yield little, and a table headed "£'000" is read as written, not multiplied. The interface says that rules wrote the interpretation.
-- **The Claude provider has not been run against the live API.** It is tested against a local stand-in, because no
-  key was available while building it.
-- With Claude, the wording of a finding could be swayed by text inside a quoted value. The facts, the comparison
+- **An AI model does not give the same answer twice.** With `gpt-6.1-terra` the first sample set gave the same five
+  conflicts in every one of the last five runs, but an earlier prompt once missed one. Values that are shown are
+  always checked. Values that are missed are not noticed.
+- **The Claude provider has not been run against the live API.** It is tested against a local stand-in.
+- With an AI model, the wording of a finding could be swayed by text inside a quoted value. The facts, the comparison
   and which conflicts exist could not.
 - The checks prove that a value is in the document. They do not prove that nothing was missed.
 - A PDF without a text layer is refused, with advice to upload the page as an image. Handwriting is not supported.
@@ -88,7 +92,7 @@ OCR. Two providers share one interface: offline rules (the default) and Claude.
 
 ## Tests
 
-`pnpm test` runs 215 server tests and 6 for the interface's logic. `pnpm test:e2e` runs 10 in a browser against the built app, with
+`pnpm test` runs 224 server tests and 6 for the interface's logic. `pnpm test:e2e` runs 10 in a browser against the built app, with
 accessibility checks. They use the real server, database and parsers. Only the hosted model is replaced.
 
 ## AI disclosure

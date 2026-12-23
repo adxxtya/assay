@@ -20,8 +20,8 @@ What runs today is a single-user tool on one machine. This is what would change,
 5. **Measure extraction.** Build a labelled set of real, permitted documents and track two numbers per field:
    how much is found, and how much of what is shown is right. The checks hold the second up; only measurement
    shows the first. Every prompt or model change runs against it.
-6. **Try the Claude provider on live traffic.** It is tested here against a stand-in. Agree data retention with
-   the provider before a real document is sent.
+6. **Agree data retention with the provider** before a real document is sent. Requests to OpenAI already ask for
+   nothing to be stored, but its own abuse monitoring is a matter for the contract.
 7. **Human review.** Let a reviewer accept, correct or dismiss each finding, record who did, and feed the
    corrections into the labelled set.
 

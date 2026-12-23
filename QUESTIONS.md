@@ -1,7 +1,7 @@
 # Instructions to try
 
 Each result below was produced by the app with the offline provider and the sample sets. Load the set, type the
-instruction, compare.
+instruction, compare. With an AI model the wording and the number of values vary from run to run.
 
 ## One applicant, four documents
 

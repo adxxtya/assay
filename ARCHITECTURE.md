@@ -32,7 +32,7 @@ them is ordinary code, and code has the last word on what is shown.
 | `server/src/intake`   | What a file must be to get in                                                     |
 | `server/src/extract`  | PDF, text, CSV and image to numbered lines                                        |
 | `server/src/facts`    | Verification, normalising, comparison, gaps. No model, no I/O                     |
-| `server/src/llm`      | The provider interface and its two implementations                                |
+| `server/src/llm`      | The provider interface and its three implementations                              |
 | `server/src/pipeline` | The order things happen in                                                        |
 | `server/src/db`       | Schema and the two stores                                                         |
 | `server/src/routes`   | HTTP                                                                              |

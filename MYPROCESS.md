@@ -9,7 +9,7 @@
 | A commit-time security review plugin | Automatic findings on each commit                         |
 
 The code in this repository was written by Claude Code. No AI service is called when the app runs with its
-default settings.
+default settings. With a key, it calls OpenAI.
 
 ## What happened, in order
 
@@ -28,6 +28,8 @@ default settings.
 6. **The interface, again.** The person submitting this rejected the first one as too simple and not specific to
    the job, and asked for several pages. It was redesigned around what a person checking a case file does: lay the
    documents out, line up the values that disagree, mark the difference, look at the page.
+7. **A live model.** An OpenAI provider was added and run on every sample set with three models. The question box
+   moved to the foot of the page and the sample documents were redrawn to look like a form, a letter and a licence.
 
 ## What checking found
 
@@ -48,6 +50,9 @@ Problems that reading the code had not shown:
 | Review: breaking the pipeline                 | An older run could finish late and replace the report on screen                                             | A finished run never replaces what is being read                                              |
 | Review: the interface                         | On a phone, _Analyse_ seemed to do nothing, and the source covered the value that opened it                 | The report opens as its own page, and the source below the value                              |
 | Looking at the redesign                       | The chart comparing companies left out a year in which one made a loss, without saying so                   | Losses are drawn, to the left of zero                                                         |
+| Running a live model                          | Two details without a name, from different documents, were called a conflict                                | Values without a name are never compared                                                      |
+| Running a live model                          | "Licensee" was sometimes not read as the company name, because the prompt listed only five names a field    | It lists them all                                                                             |
+| Reading the redrawn licence back              | OCR read "H91" as "Hg1" in a serif typeface, and a crest as a line of text                                  | The sample uses a plain typeface, and lines without a letter or digit are dropped             |
 | Commit security review                        | A copied table could carry a spreadsheet formula, and a copied report a link                                | Both are escaped                                                                              |
 | Commit security review                        | The fix for brackets and ranges had gaps of its own, twice                                                  | Tightened, with a test for each case                                                          |
 | Review: attacking the API                     | Reads had no rate limit, though reopening an analysis is real work                                          | Limited, at ten times the rate for writes                                                     |
@@ -57,19 +62,22 @@ Problems that reading the code had not shown:
 
 ## Decisions made personally
 
-<!--
-  TO COMPLETE BEFORE SUBMITTING. The brief asks which decisions you made yourself, and only you can say.
-  Pick the ones you made or agree with and can defend, and say why in your own words. The records in docs/adr
-  are candidates. Delete this comment when done.
--->
+These were mine, and the work changed course because of them:
 
-_Not filled in yet._
+- **Reject the first interface.** It worked, but it was too simple and could have belonged to any tool. I asked for a
+  design specific to this use, spread over separate pages.
+- **Put the question at the foot of the page, as in a chat.**
+- **Make the samples look like real paperwork.** The form, the letter, the table and the licence were redrawn, in the
+  files and on the page.
+- **Use OpenAI for the live model, and a medium or low cost one.** The default went from `gpt-6.2-sol` to
+  `gpt-6.1-terra`, which costs half as much and found the same conflicts.
+- **Follow the structure of the reference submission, not its design.**
 
-Three directions came from the person submitting this, and are recorded here because they shaped the result:
-follow the structure of the reference submission, do not take its visual design, and replace the first interface.
+The architecture was proposed by Claude Code, including the choice to let code and not the model decide what counts
+as a fact. The reasons are in [docs/adr](docs/adr).
 
 ## Time and cost
 
 The first commit was at 23:08 on 22 December 2026 and the first version was finished shortly after midnight. The
-interface was redesigned on the morning of 23 December. Reading the brief
+interface was redesigned, and OpenAI added, on the morning of 23 December. Reading the brief
 and the reference came before the first commit. The token cost was not recorded.

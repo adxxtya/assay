@@ -29,18 +29,22 @@ The browser tests need a browser. Either download one with
 `pnpm --filter @assay/client exec playwright install chromium`, or use one you have by setting
 `PLAYWRIGHT_CHANNEL=chrome` (or `msedge`).
 
-## Using Claude instead of the offline rules
+## Using an AI model instead of the offline rules
 
 Copy `.env.example` to `.env` and set:
 
 ```bash
-LLM_PROVIDER=anthropic
-ANTHROPIC_API_KEY=...
+LLM_PROVIDER=openai
+OPENAI_API_KEY=...
 ```
 
-Document text is then sent to Anthropic, and the header says which model is in use. See
-[known limitations](README.md#known-limitations): this path has been tested against a stand-in server, not
-the live API.
+Restart the app. Document text is then sent to OpenAI, and the side bar says so and names the model. The default,
+`gpt-6.1-terra`, takes 20 to 30 seconds and about 2 US cents for the four sample documents. Set `LLM_MODEL` for another.
+
+`LLM_PROVIDER=anthropic` with `ANTHROPIC_API_KEY` uses Claude. That path has been tested against a stand-in
+server, not the live API.
+
+`.env` is ignored by Git. Keep the key there and nowhere else.
 
 ## If something goes wrong
 
