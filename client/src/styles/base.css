@@ -4,7 +4,8 @@
  *   red     documents disagree, or something failed (the red pencil)
  *   violet  written by a model
  *   green   the desk itself: navigation, actions, and values that agree
- * Paper has square corners. Things you press have 6px ones.
+ * Paper has square corners. Things you press have 6px ones, and
+ * the question box 14px.
  */
 :root {
   --green: #123c31;

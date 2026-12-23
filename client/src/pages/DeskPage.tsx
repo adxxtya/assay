@@ -1,6 +1,6 @@
 import type { Citation, DocumentSummary, Fact } from '@assay/shared';
 import { Collation } from '../components/Collation.tsx';
-import { Docket } from '../components/Docket.tsx';
+import { Composer } from '../components/Composer.tsx';
 import { DropZone } from '../components/DropZone.tsx';
 import { PageHead } from '../components/PageHead.tsx';
 import { Refusals } from '../components/Refusals.tsx';
@@ -19,39 +19,37 @@ export function DeskPage({ bench }: { bench: Workbench }) {
 
   const all = bench.selected.size === documents.length;
   return (
-    <>
+    <div className="desk">
       <PageHead name="New analysis" title="Check these documents against each other" />
       <Refusals files={rejected} onDismiss={bench.dismissRejected} />
-      <div className="desk">
-        <section className="tray" aria-labelledby="tray-title">
-          <div className="tray-head">
-            <h2 id="tray-title">
-              {bench.selected.size} of {documents.length} selected
-            </h2>
-            <button
-              type="button"
-              className="text-button"
-              onClick={() => bench.select(all ? [] : documents.map((document) => document.id))}
-            >
-              {all ? 'Select none' : 'Select all'}
-            </button>
-          </div>
-          <ul className="sheets">
-            {documents.map((document) => (
-              <DeskSheet key={document.id} document={document} bench={bench} />
-            ))}
-            <li>
-              <DropZone compact busy={uploading} onFiles={bench.upload} />
-            </li>
-          </ul>
-        </section>
-        <Docket bench={bench} />
-      </div>
+      <section className="tray" aria-labelledby="tray-title">
+        <div className="tray-head">
+          <h2 id="tray-title">
+            {bench.selected.size} of {documents.length} selected
+          </h2>
+          <button
+            type="button"
+            className="text-button"
+            onClick={() => bench.select(all ? [] : documents.map((document) => document.id))}
+          >
+            {all ? 'Select none' : 'Select all'}
+          </button>
+        </div>
+        <ul className="sheets">
+          {documents.map((document) => (
+            <DeskSheet key={document.id} document={document} bench={bench} />
+          ))}
+          <li>
+            <DropZone compact busy={uploading} onFiles={bench.upload} />
+          </li>
+        </ul>
+      </section>
       <details className="more-samples">
         <summary>Use a made-up set of documents instead</summary>
         <SampleSets samples={samples} busy={uploading} onLoad={bench.loadSample} />
       </details>
-    </>
+      <Composer bench={bench} />
+    </div>
   );
 }
 
