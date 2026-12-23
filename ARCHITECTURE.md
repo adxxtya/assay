@@ -36,7 +36,7 @@ them is ordinary code, and code has the last word on what is shown.
 | `server/src/pipeline` | The order things happen in                                                        |
 | `server/src/db`       | Schema and the two stores                                                         |
 | `server/src/routes`   | HTTP                                                                              |
-| `client/src`          | The interface. React and plain CSS                                                |
+| `client/src`          | The interface. React and plain CSS, one file per page in `pages`                  |
 
 ## The pipeline
 

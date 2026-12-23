@@ -25,6 +25,9 @@ default settings.
    the evidence, the source view took over the document list's place, and refused files moved to where they
    would be seen.
 5. **Independent review**, then fixes. See below.
+6. **The interface, again.** The person submitting this rejected the first one as too simple and not specific to
+   the job, and asked for several pages. It was redesigned around what a person checking a case file does: lay the
+   documents out, line up the values that disagree, mark the difference, look at the page.
 
 ## What checking found
 
@@ -42,8 +45,9 @@ Problems that reading the code had not shown:
 | Review: breaking the pipeline                 | A quote that stopped early passed "EUR 4.6" off as the whole of "EUR 4.6 million"                           | The line around the quote is read as well                                                     |
 | Review: breaking the pipeline                 | "EUR 1 million" and "EUR 500,000" were said to agree, as rounding                                           | Rounding is allowed up to 2%                                                                  |
 | Review: breaking the pipeline                 | Two years in one set of accounts, or two addresses on one invoice, were called conflicts                    | Grouped by year, and by what a document may name twice                                        |
-| Review: breaking the pipeline                 | An older run could finish late and replace the report on screen                                             | Starting anything new cancels it                                                              |
-| Review: the interface                         | On a phone, _Analyse_ seemed to do nothing, and the source covered the value that opened it                 | The result scrolls into view, and the source opens below the value                            |
+| Review: breaking the pipeline                 | An older run could finish late and replace the report on screen                                             | A finished run never replaces what is being read                                              |
+| Review: the interface                         | On a phone, _Analyse_ seemed to do nothing, and the source covered the value that opened it                 | The report opens as its own page, and the source below the value                              |
+| Looking at the redesign                       | The chart comparing companies left out a year in which one made a loss, without saying so                   | Losses are drawn, to the left of zero                                                         |
 | Commit security review                        | A copied table could carry a spreadsheet formula, and a copied report a link                                | Both are escaped                                                                              |
 | Commit security review                        | The fix for brackets and ranges had gaps of its own, twice                                                  | Tightened, with a test for each case                                                          |
 | Review: attacking the API                     | Reads had no rate limit, though reopening an analysis is real work                                          | Limited, at ten times the rate for writes                                                     |
@@ -61,10 +65,11 @@ Problems that reading the code had not shown:
 
 _Not filled in yet._
 
-Two directions came from the person submitting this, and are recorded here because they shaped the result: follow
-the structure of the reference submission, and do not take its visual design.
+Three directions came from the person submitting this, and are recorded here because they shaped the result:
+follow the structure of the reference submission, do not take its visual design, and replace the first interface.
 
 ## Time and cost
 
-The first commit was at 23:08 on 22 December 2026 and the work finished shortly after midnight. Reading the brief
+The first commit was at 23:08 on 22 December 2026 and the first version was finished shortly after midnight. The
+interface was redesigned on the morning of 23 December. Reading the brief
 and the reference came before the first commit. The token cost was not recorded.

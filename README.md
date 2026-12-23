@@ -11,7 +11,7 @@ pnpm dev        # http://localhost:5173
 Node 22.18 or newer. No database to install, no Docker, no API key. Choose _One applicant, four documents_
 and press _Analyse_. More in [SETUP.md](SETUP.md), and a six-minute walkthrough in [DEMO.md](DEMO.md).
 
-![The report beside the source document, with the cited words highlighted](docs/assay.png)
+![Conflicts lined up with the differing characters ringed, beside the source document](docs/assay.png)
 
 ## The idea
 
@@ -27,11 +27,13 @@ one being caught.
 - Reads PDF, TXT, Markdown, CSV, PNG and JPG, several at a time. Images go through OCR on the machine.
 - Takes an instruction in plain words and narrows the report to it, or declines when documents cannot answer.
 - Reads each document on its own, then compares the results across all of them.
-- Reports conflicts, a comparison table, missing information, key values, obligations and a summary.
+- Lines up the values that conflict and rings exactly what differs, down to two swapped digits.
+- Reports a comparison table, missing information, key values, obligations and a summary.
 - Shows the source for every value: document, page, line and the highlighted words.
 - Keeps extracted facts, computed comparison and AI interpretation visibly apart.
 - Copies the report as Markdown, the table as CSV, or everything as JSON.
 - Refuses empty, damaged, mislabelled and unsupported files, one by one, with the reason.
+- Gives every document, analysis and part of a report its own address, so any of them can be linked to.
 - Keeps past analyses, and erases them when a document they quote is deleted.
 
 [QUESTIONS.md](QUESTIONS.md) lists instructions to try and the result each one gives.
@@ -65,7 +67,7 @@ OCR. Two providers share one interface: offline rules (the default) and Claude.
 - SQL is parameterised, replies are checked against a schema, and errors carry an id instead of details.
 - Copied tables cannot run as spreadsheet formulas, and copied reports cannot carry links or HTML from a document.
 - With the offline provider nothing leaves the machine. With Claude, document text goes to Anthropic, and the
-  header says so.
+  side bar says so.
 
 ## Known limitations
 
@@ -86,7 +88,7 @@ OCR. Two providers share one interface: offline rules (the default) and Claude.
 
 ## Tests
 
-`pnpm test` runs 214 server tests and `pnpm test:e2e` runs 8 in a browser against the built app, with
+`pnpm test` runs 215 server tests and 6 for the interface's logic. `pnpm test:e2e` runs 10 in a browser against the built app, with
 accessibility checks. They use the real server, database and parsers. Only the hosted model is replaced.
 
 ## AI disclosure

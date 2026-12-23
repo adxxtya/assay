@@ -3,11 +3,10 @@
 The first version put the written summary at the top, as most AI tools do. On screen it meant reading a
 screenful of interpretation before reaching the evidence for it.
 
-**Decision.** The headline is counted by code, the comparison table comes next, and the interpretation follows
-in its own colour, naming what wrote it. Colour is a legend throughout: yellow is copied from a document,
+**Decision.** The headline is counted by code. The overview shows the documents and the conflicts first, and the
+interpretation last, in its own colour, naming what wrote it. The full interpretation has its own page. Colour is a legend throughout: yellow is copied from a document,
 violet is interpretation, red is disagreement, green is agreement.
 
-Opening a source replaces the document list instead of adding a third column, so the table keeps its width
-and the value that was clicked stays in view.
+A source opens beside the report, or over the lower half of a phone screen, and the value that was clicked stays in view.
 
-**Consequences.** Someone who wants only the summary scrolls past the table to reach it.
+**Consequences.** Someone who wants only the summary scrolls past the conflicts, or opens its page.
