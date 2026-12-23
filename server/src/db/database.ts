@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 
-const SCHEMA_VERSION = 1;
+const SCHEMA_VERSION = 2;
 
 /** Thin wrapper over Node's own SQLite. Every statement is prepared and bound. */
 export class Database {
@@ -59,6 +59,13 @@ export class Database {
   #migrate(): void {
     const version = this.get<{ user_version: number }>('PRAGMA user_version')?.user_version ?? 0;
     if (version === SCHEMA_VERSION) return;
+    if (version === 1) {
+      this.transaction(() => {
+        this.#connection.exec('ALTER TABLE analyses ADD COLUMN conflicts INTEGER');
+        this.#connection.exec('PRAGMA user_version = 2');
+      });
+      return;
+    }
     if (version !== 0) {
       throw new Error(
         `Database is at version ${version}; this build needs ${SCHEMA_VERSION}. Run pnpm db:reset.`,

@@ -48,7 +48,13 @@ export function createApp(config: Config, database: Database, provider: Analysis
     throw new AppError(404, 'not_found', 'There is nothing at this address.');
   });
   // After `pnpm build`, one process serves both halves.
-  if (existsSync(config.clientDist)) app.use(express.static(config.clientDist));
+  if (existsSync(config.clientDist)) {
+    app.use(express.static(config.clientDist));
+    // Every page has its own address, and the client decides what to show there.
+    app.get(/^[^.]*$/, (_request, response) => {
+      response.sendFile('index.html', { root: config.clientDist });
+    });
+  }
   app.use(errorHandler);
   return app;
 }

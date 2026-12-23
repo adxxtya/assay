@@ -253,7 +253,10 @@ export interface AnalysisListItem {
   instruction: string;
   status: Analysis['status'];
   createdAt: string;
-  documentNames: string[];
+  documents: { id: string; tag: string; name: string }[];
+  /** Null for a run saved before this was counted. */
+  conflicts: number | null;
+  stressTest: boolean;
 }
 
 export const analysisRequestSchema = z.strictObject({

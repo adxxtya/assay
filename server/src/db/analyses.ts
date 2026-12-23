@@ -17,7 +17,7 @@ import { compare } from '../facts/compare.ts';
 import { findMissing } from '../facts/missing.ts';
 import { inScope } from '../facts/scope.ts';
 import type { Database } from './database.ts';
-import type { DocumentStore } from './documents.ts';
+import { type DocumentStore, tagFor } from './documents.ts';
 
 /** What is stored. Comparisons and gaps are absent because they are derived. */
 export interface AnalysisRecord
@@ -40,6 +40,7 @@ interface AnalysisRow {
   provider_calls: number;
   duration_ms: number;
   created_at: string;
+  conflicts: number | null;
 }
 
 interface FactRow {
@@ -81,21 +82,28 @@ export class AnalysisStore {
   }
 
   list(): AnalysisListItem[] {
-    const rows = this.#db.all<Pick<AnalysisRow, 'id' | 'instruction' | 'status' | 'created_at'>>(
-      'SELECT id, instruction, status, created_at FROM analyses ORDER BY created_at DESC, rowid DESC LIMIT 100',
+    const rows = this.#db.all<AnalysisRow>(
+      'SELECT * FROM analyses ORDER BY created_at DESC, rowid DESC LIMIT 100',
     );
     return rows.map((row) => ({
       id: row.id,
       instruction: row.instruction,
       status: row.status,
       createdAt: row.created_at,
-      documentNames: this.#db
-        .all<{ name: string }>(
-          'SELECT d.name FROM analysis_documents a JOIN documents d ON d.id = a.document_id WHERE a.analysis_id = ? ORDER BY d.position',
+      conflicts: row.conflicts,
+      stressTest: row.stress_test === 1,
+      documents: this.#db
+        .all<{ id: string; position: number; name: string }>(
+          'SELECT d.id, d.position, d.name FROM analysis_documents a JOIN documents d ON d.id = a.document_id WHERE a.analysis_id = ? ORDER BY d.position',
           row.id,
         )
-        .map((document) => document.name),
+        .map(({ id, position, name }) => ({ id, tag: tagFor(position), name })),
     }));
+  }
+
+  countConflicts({ id, comparison }: Analysis): void {
+    const conflicts = comparison.filter((row) => row.verdict === 'conflict').length;
+    this.#db.run('UPDATE analyses SET conflicts = ? WHERE id = ?', conflicts, id);
   }
 
   save(record: AnalysisRecord): void {

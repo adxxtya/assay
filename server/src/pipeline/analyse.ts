@@ -105,6 +105,7 @@ export async function analyse(
     // Read back, so the live result and a reopened one cannot differ.
     const saved = analyses.find(record.id);
     if (!saved) throw new Error('The analysis was not saved.');
+    analyses.countConflicts(saved);
     return saved;
   };
 

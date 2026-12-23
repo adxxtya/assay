@@ -37,7 +37,9 @@ test('headers, body size, history and erasure', async () => {
     accepted.map((d) => d.id),
   );
   const history = await (await fetch(`${app.base}/analyses`)).json();
-  expect(history).toMatchObject([{ id: analysis.id, documentNames: ['a.txt'] }]);
+  expect(history).toMatchObject([
+    { id: analysis.id, conflicts: 0, documents: [{ tag: 'A', name: 'a.txt' }] },
+  ]);
   expect(app.database.get('PRAGMA secure_delete')).toEqual({ secure_delete: 1 });
   await app.close();
 });
@@ -96,11 +98,24 @@ describe('size limits', () => {
 });
 
 test('a database from another schema version is not opened', () => {
-  const file = `${tmpdir()}/assay-v2-${process.pid}-${Date.now()}.db`;
+  const file = `${tmpdir()}/assay-v99-${process.pid}-${Date.now()}.db`;
   const raw = new DatabaseSync(file);
-  raw.exec('PRAGMA user_version = 2');
+  raw.exec('PRAGMA user_version = 99');
   raw.close();
   expect(() => new Database(file)).toThrow(/db:reset/);
+});
+
+test('a database from the first version gains the conflict count and keeps its rows', () => {
+  const file = `${tmpdir()}/assay-v1-${process.pid}-${Date.now()}.db`;
+  const raw = new DatabaseSync(file);
+  raw.exec('CREATE TABLE analyses (id TEXT); PRAGMA user_version = 1');
+  raw.exec("INSERT INTO analyses VALUES ('kept')");
+  raw.close();
+  const database = new Database(file);
+  expect(database.all('SELECT id, conflicts FROM analyses')).toEqual([
+    { id: 'kept', conflicts: null },
+  ]);
+  database.close();
 });
 
 test('a parser gets no credentials and a limited heap', () => {

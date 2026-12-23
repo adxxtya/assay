@@ -46,7 +46,8 @@ CREATE TABLE analyses (
   output_tokens    INTEGER NOT NULL,
   provider_calls   INTEGER NOT NULL,
   duration_ms      INTEGER NOT NULL,
-  created_at       TEXT NOT NULL
+  created_at       TEXT NOT NULL,
+  conflicts        INTEGER                          -- counted once for the list; the report works them out again
 ) STRICT;
 
 CREATE TABLE analysis_documents (
