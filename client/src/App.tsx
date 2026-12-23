@@ -99,7 +99,7 @@ function Rail({ path, bench }: { path: string; bench: Workbench }) {
         <p className="rail-foot">
           {health.provider === 'mock'
             ? 'Offline rules in use. Nothing leaves this machine.'
-            : `Document text is sent to Anthropic, for ${health.model} to read.`}
+            : `Document text is sent to ${health.provider === 'openai' ? 'OpenAI' : 'Anthropic'}, for ${health.model} to read.`}
         </p>
       )}
     </header>

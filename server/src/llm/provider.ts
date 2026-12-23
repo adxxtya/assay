@@ -54,6 +54,34 @@ export class ProviderError extends Error {
   }
 }
 
+type ErrorClass = abstract new (...args: never[]) => Error;
+
+/** The error classes both SDKs export under the same names. */
+interface SdkErrors {
+  APIUserAbortError: ErrorClass;
+  AuthenticationError: ErrorClass;
+  RateLimitError: ErrorClass;
+  APIError: ErrorClass;
+}
+
+/** Provider messages can carry account details, so none are passed on. */
+export function safeError(error: unknown, sdk: SdkErrors): unknown {
+  if (error instanceof ProviderError || error instanceof sdk.APIUserAbortError) return error;
+  if (error instanceof sdk.AuthenticationError) {
+    return new ProviderError('provider_auth', 'The AI provider refused the credentials.');
+  }
+  if (error instanceof sdk.RateLimitError) {
+    return new ProviderError(
+      'provider_busy',
+      'The AI provider is rate limiting. Try again shortly.',
+    );
+  }
+  if (error instanceof sdk.APIError) {
+    return new ProviderError('provider_failed', 'The AI provider could not complete this request.');
+  }
+  return error;
+}
+
 export function parseReply<T>(schema: z.ZodType<T>, reply: Reply): T {
   let json: unknown;
   try {

@@ -9,7 +9,7 @@ import {
   PLAN_SYSTEM,
   planMessage,
 } from './prompts.ts';
-import { type AnalysisProvider, ProviderError, type Reply } from './provider.ts';
+import { type AnalysisProvider, ProviderError, type Reply, safeError } from './provider.ts';
 import { claimsSchema, interpretationSchema, planSchema } from './schemas.ts';
 
 /** Claude behind the same interface as the mock. Everything downstream is unchanged. */
@@ -54,7 +54,7 @@ export function createAnthropicProvider(
         outputTokens: usage.output_tokens,
       };
     } catch (error) {
-      throw translate(error);
+      throw safeError(error, Anthropic);
     }
   };
 
@@ -66,22 +66,4 @@ export function createAnthropicProvider(
     interpret: (input, signal) =>
       ask(INTERPRET_SYSTEM, interpretMessage(input), interpretationSchema, signal),
   };
-}
-
-/** Provider messages can carry account details, so none are passed on. */
-function translate(error: unknown): unknown {
-  if (error instanceof ProviderError || error instanceof Anthropic.APIUserAbortError) return error;
-  if (error instanceof Anthropic.AuthenticationError) {
-    return new ProviderError('provider_auth', 'The AI provider refused the credentials.');
-  }
-  if (error instanceof Anthropic.RateLimitError) {
-    return new ProviderError(
-      'provider_busy',
-      'The AI provider is rate limiting. Try again shortly.',
-    );
-  }
-  if (error instanceof Anthropic.APIError) {
-    return new ProviderError('provider_failed', 'The AI provider could not complete this request.');
-  }
-  return error;
 }

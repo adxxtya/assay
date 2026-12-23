@@ -2,7 +2,7 @@ import { CATALOGUE } from '../facts/catalogue.ts';
 import type { ExtractInput, InterpretInput, PlanInput } from './provider.ts';
 
 const fieldList = CATALOGUE.map(
-  (field) => `${field.id} (${field.type}): ${field.names.slice(0, 5).join(', ')}`,
+  (field) => `${field.id} (${field.type}): ${field.names.join(', ')}`,
 ).join('\n');
 
 /** Constant text first, so a provider that caches prompt prefixes can reuse it. */
