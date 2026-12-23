@@ -11,7 +11,7 @@ import type {
 import type { AnalysisStore } from '../db/analyses.ts';
 import type { DocumentStore } from '../db/documents.ts';
 import { AppError } from '../errors.ts';
-import { customFieldId, fieldById } from '../facts/catalogue.ts';
+import { customFieldId, fieldById, UNNAMED } from '../facts/catalogue.ts';
 import { compare } from '../facts/compare.ts';
 import { normalise, normalisePeriod, onlyCurrency } from '../facts/normalise.ts';
 import { IDENTITY_KEYS, inScope } from '../facts/scope.ts';
@@ -351,7 +351,7 @@ function resolveField(raw: ClaimsReply['claims'][number]) {
   if (raw.field === 'obligation') {
     return { id: 'obligation', label: 'Obligation', category: 'obligation', type: 'text' } as const;
   }
-  const label = raw.label ?? 'Other detail';
+  const label = raw.label ?? UNNAMED.label;
   return { id: customFieldId(label), label, category: 'other', type: raw.type } as const;
 }
 

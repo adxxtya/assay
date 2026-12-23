@@ -253,6 +253,9 @@ export function customFieldId(label: string): string {
   return `custom_${cleanName(label).replace(/ /g, '_').slice(0, 120)}`;
 }
 
+/** Where a provider puts a value that the document gives no name to. */
+export const UNNAMED = { label: 'Other detail', id: customFieldId('Other detail') };
+
 /** What a reviewer would expect each kind of document to state. */
 export const EXPECTED_FIELDS: Record<DocumentKind, string[]> = {
   application_form: [

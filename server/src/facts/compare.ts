@@ -1,6 +1,6 @@
 import type { ComparisonRow, Fact, Subject, Verdict } from '@assay/shared';
 import { compareValues, sameCompany } from './agree.ts';
-import { CATALOGUE, mayRepeat } from './catalogue.ts';
+import { CATALOGUE, mayRepeat, UNNAMED } from './catalogue.ts';
 import { hasPeriod, normaliseName, parseDate } from './normalise.ts';
 
 export interface ComparableDocument {
@@ -165,6 +165,8 @@ function rowsFor(
   const comparable = facts.filter((fact) => fact.category !== 'obligation');
   const latest = latestPeriods(comparable);
   const groups = Map.groupBy(comparable, (fact) => {
+    // Two values without a name are not two values for the same thing.
+    if (fact.field === UNNAMED.id) return `${fact.field}|${fact.id}`;
     const assumed = fact.period ?? latest.get(fact.field) ?? null;
     if (hasPeriod(fact.valueType) && !fact.period && assumed) {
       assumptions.push(

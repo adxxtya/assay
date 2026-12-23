@@ -1,7 +1,7 @@
 import type { Fact } from '@assay/shared';
 import { describe, expect, test } from 'vitest';
 import { compareValues, sameCompany } from '../src/facts/agree.ts';
-import { fieldById } from '../src/facts/catalogue.ts';
+import { fieldById, UNNAMED } from '../src/facts/catalogue.ts';
 import { compare } from '../src/facts/compare.ts';
 import { findMissing } from '../src/facts/missing.ts';
 import { normalise, parseDate, parseMoney } from '../src/facts/normalise.ts';
@@ -330,4 +330,16 @@ describe('hostile input stays cheap', () => {
       expect(assumptions.join()).toContain('too many to check for misspellings');
     });
   });
+});
+
+test('values their documents give no name to are never held against each other', () => {
+  const unnamed = { ...UNNAMED, field: UNNAMED.id, category: 'other', valueType: 'text' } as const;
+  const { rows } = compare(documents, [
+    fact('a', 'company_name', 'Marlowe Ltd'),
+    fact('b', 'company_name', 'Marlowe Ltd'),
+    { ...fact('a', 'company_name', 'Banked since 2017'), ...unnamed, id: 'x1' },
+    { ...fact('b', 'company_name', 'Specimen only'), ...unnamed, id: 'x2' },
+  ]);
+  expect(rows.filter((row) => row.verdict === 'conflict')).toEqual([]);
+  expect(rows.filter((row) => row.field === UNNAMED.id)).toHaveLength(2);
 });
